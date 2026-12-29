@@ -17,7 +17,7 @@ class Lobby {
   async enter() {
     const who = await this.env.login(); if (!who?.key) return false;
     this.key = who.key; this.me = { Id: who.entity.Id, Type: who.entity.Type };
-    const t = Date.parse((await this.env.post('Client/GetTime', {}, '')).data?.Time); this.shift = t ? (t - Date.now()) / 1000 : 0; return true;
+    this.shift = who.shift || 0; return true; // PlayFab tells the time only to accounts that are signed in; whoever lent this one has told it
   }
   async call(what, body) { return await this.env.post('Lobby/' + what, body, this.key); }
   async look() { const l = (await this.call('GetLobby', { LobbyId: this.lobby })).data?.Lobby; return Array.isArray(l?.Members) ? l : null; }

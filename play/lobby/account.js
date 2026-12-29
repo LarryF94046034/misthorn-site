@@ -56,7 +56,7 @@ export async function borrow(nick) {
   const mine = loan; beat = setInterval(async () => { const k = await service('keep', { word: mine.word }); if (k.data) held = k.data.held?.until || 0; }, KEEP * 1000); return '';
 }
 export function giveBack(last = false) { clearInterval(beat); if (loan) service('out', { word: loan.word }, last); loan = null; ice = []; iceUntil = 0; }
-export const entity = async () => loan && { key: loan.key, entity: loan.entity };
+export const entity = async () => loan && { key: loan.key, entity: loan.entity, shift };
 
 // ---------- the people of a match, and what one has to say about them
 let match = null; // the last one with others: {word, seed, people: id -> {name, ally, told}, sent}
