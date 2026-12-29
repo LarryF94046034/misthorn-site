@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>霧角戰域</title>
+<meta name="claude:search" content="霧角戰域 Misthorn：在瀏覽器直接玩的 5v5 MOBA。從五十六位毛茸茸的獸族英雄中選一位，用雙搖桿或鍵盤滑鼠操作技能，賺金幣買裝備，和 AI 隊友一起推塔、打野、攻下敵方主堡。暖色晨霧森林、真實毛髮與草海，風格接近手機上的英雄對戰遊戲。">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#121a15">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/ui.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <canvas id="over"></canvas>
+
+  <section id="load" class="scr on">
+    <div id="found" role="status"></div>
+    <h1>霧角戰域</h1>
+    <div class="bar"><i id="pb"></i></div>
+    <p id="pt">正在走進森林</p>
+  </section>
+
+  <section id="title" class="scr">
+    <div class="brand"><h1>霧角戰域</h1><p>九十八位獸靈，三條戰路，五對五。</p>
+      <p class="lone">這是單獨開啟的練習頁：沒有連上帳號，用不了你的造型，也不會有獎勵。正式遊玩請從遊戲大廳出戰。</p>
+      <button class="pri" data-go="select">開始練習</button>
+      <div class="row"><button class="sec" data-sheet="how">怎麼玩</button><button class="sec" data-sheet="set">設定</button></div></div>
+  </section>
+
+  <section id="select" class="scr">
+    <header><button class="ico" data-go="title" aria-label="返回">‹</button><h2>選擇英雄<small>練習頁・沒有獎勵</small></h2><div id="cls" role="group" aria-label="類別"></div><button class="ico gear" data-sheet="set" aria-label="設定">⚙</button></header>
+    <nav id="roster"></nav>
+    <aside id="info"></aside>
+    <footer><div class="seg" id="spells" role="group" aria-label="戰技"></div><div class="seg txt" id="diffs" role="group" aria-label="電腦強度"><button data-d="0">簡單</button><button data-d="1">普通</button><button data-d="2">困難</button></div><button class="pri" id="start">進入戰場</button></footer>
+    <div class="turn">左右拖曳旋轉角色</div>
+  </section>
+
+  <section id="hud" class="scr">
+    <div id="veil"><i></i><i></i></div><div id="white" hidden></div>
+    <div id="mini"><canvas id="mm"></canvas></div><div id="pennote">在畫面上畫出竹林的路線，再按一次技能取消</div><div id="mapnote">在地圖上點選落石的位置，點其他地方取消</div>
+    <div id="mates"><div id="team"></div></div><button id="wheels" class="on" hidden aria-label="己方機器人積極使用載具" aria-pressed="true"><i></i><span>載具</span><b>開</b></button>
+    <div id="score"><b class="t0" id="s0">0</b><div><span id="clock">0:00</span><i id="tw0"></i><i id="tw1"></i></div><b class="t1" id="s1">0</b></div>
+    <div id="horns" hidden><span id="hs0" class="c0"></span><b id="hclock">8:00</b><span id="hs1" class="c1"></span><span id="hs2" class="c2"></span></div><div id="fogbar" hidden><i></i><span></span></div>
+    <div id="tools"><span class="aid" hidden></span><span id="kda">0 / 0 / 0</span><button class="ico" id="mute" aria-label="聲音">♪</button><button class="ico" id="pause" aria-label="選單">☰</button></div>
+    <div id="feed"></div><div id="says" role="log"></div><div id="tpan"></div><div id="talk" role="group" aria-label="快捷訊息"></div><div id="ann"></div><div id="hint"></div><div id="guide" role="status"><b></b><p></p><button id="guideskip">跳過教學</button></div><div id="net" role="status"></div>
+    <div id="stick"><i></i></div>
+    <div id="me"><button id="blow" hidden><span>吹響號角</span></button><button id="recall"><span>回城</span></button><div class="pf"><img id="mep" alt=""><b id="mel">1</b></div><div class="bars"><div class="rb" id="rb" hidden><i></i><span></span></div><div class="hp"><i id="hpl"></i><i id="hps"></i><span id="hpt"></span></div><div class="mp" id="mp" hidden><i></i><span></span></div><div class="xp"><i id="xpb"></i></div></div><button class="sk mini" id="k4"></button><button class="sk mini" id="k5"></button></div>
+    <button id="gold" aria-label="開啟商店"><i></i><span id="goldn">0</span></button><button id="quick"></button><button id="deal" hidden></button>
+    <div id="pad"><button class="sk atk" id="k9" aria-label="普通攻擊"></button><button class="sk" id="k0"></button><button class="sk" id="k3"></button><button class="sk ult" id="k1"></button><button class="sk sp" id="k2"></button><button class="sk ride" id="k6" hidden></button><button class="sk ride" id="k7" hidden></button><button id="off" hidden>下車</button><button id="zz" class="sk word" hidden aria-label="睡眠"><kbd data-cap="l">L</kbd><em></em></button><button id="in" hidden>上車<kbd data-cap="x">X</kbd></button><button id="pr2" class="tick" aria-label="自動攻擊英雄" aria-pressed="false"></button><button id="pr1" class="tick" aria-label="攻擊防禦塔"></button></div>
+    <div id="shop"></div>
+    <div id="cancel">拖到這裡取消</div>
+    <div id="tip" role="status"></div>
+    <div id="hid" role="status"></div><div id="held"><b>30</b><span>秒後脫離幽浮</span></div>
+    <div id="dead"><b id="dt">8</b><span>秒後重生</span></div>
+  </section>
+
+  <section id="vs" class="scr"><div id="vs0" class="vr a"></div><div class="vm"><h2 id="vsn">霧角戰域</h2><div class="bar"><i id="vsb"></i></div><p id="vst">正在集結英雄</p></div><div id="vs1" class="vr b"></div></section>
+
+  <section id="result" class="scr"><span class="aid" hidden></span><div class="rs"><h1 id="rt"></h1><p id="rp"></p><div id="rtab"></div><div class="row"><button class="sec" id="reel" hidden><b></b><span></span></button><button class="pri" id="again">再戰一場</button><button class="sec web" data-go="select">換英雄</button><button class="sec app" data-exit>返回城鎮</button></div></div></section>
+  <section id="replay" class="scr" role="region" aria-label="精彩重播"><div class="rpl"><img id="rpi" alt=""><div><em>精彩重播</em><b id="rpt"></b><span id="rpw"></span></div></div><button class="sec" id="rps">略過</button><div class="rpb"><i id="rpb"></i></div></section>
+
+  <div id="aidn" role="status"></div>
+  <div id="sheet" class="sheet"><div class="card"><button class="ico x" data-close aria-label="關閉">×</button><div id="sb"></div></div></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

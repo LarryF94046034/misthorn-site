@@ -1,0 +1,112 @@
+// Other skins for vehicles. Appearance only: rules, size, seat and skills stay those of the vehicle.
+// ride: the vehicle it fits; the model is assets/ride_<ride>_<id>.glb (blender/liveries.py). sparks: colours of what trails behind it.
+// Name, price and text belong to the mall: godot/data/shop.json, `liveries`.
+import { RIDES } from './rides.js';
+const RIDE_IDS = Object.keys(RIDES).filter(k => !RIDES[k].only);
+export const LIVERIES = {
+  bamboo: { ride:'bike', sparks:['#9ccf4a', '#e8f2b0', '#5a8a3a'] },
+  citrus: { ride:'bike', sparks:['#ffab3a', '#a8d84a', '#ff8fa6'] },
+  piano: { ride:'board', sparks:['#ffd98a', '#fff8e8', '#e0463a'] },
+  sharkfin: { ride:'board', sparks:['#a8f0ff', '#ffffff', '#5aa8d0'] },
+  swan: { ride:'skate', sparks:['#ffffff', '#ffc9d6', '#ffe08a'] },
+  rocket: { ride:'skate', sparks:['#ffb04a', '#ff6a2a', '#fff2b8'] },
+  koi: { ride:'snow', sparks:['#ff7a3a', '#fff6ea', '#f2c25a'] },
+  comet: { ride:'snow', sparks:['#ffe9a8', '#b89aff', '#4fd0e8'] },
+  lucky: { ride:'car', sparks:['#ffe08a', '#ff5a4a', '#fff8ee'] },
+  windup: { ride:'car', sparks:['#3fc0c0', '#f2b02e', '#f0604a'] },
+  pumpkin: { ride:'coach', sparks:['#ff9a3a', '#ffe9a0', '#9fc04a'] },
+  sleigh: { ride:'coach', sparks:['#ffffff', '#c8f0ff', '#ffd86a'] },
+  dragon: { ride:'moto', sparks:['#ffd05a', '#3fbf92', '#ff6a2a'] },
+  wasp: { ride:'moto', sparks:['#ffd24a', '#fff0b0', '#c8841a'] },
+  crab: { ride:'tank', sparks:['#ff8a5a', '#ffe6c8', '#a8e8ff'] },
+  castle: { ride:'tank', sparks:['#ffcf6a', '#d8d2c8', '#8a5ab0'] },
+  dragonfly: { ride:'heli', sparks:['#4fe0d0', '#b8f05a', '#d8f6f2'] },
+  whale: { ride:'heli', sparks:['#c8f0ff', '#4f94cc', '#ffffff'] },
+  donut: { ride:'ufo', sparks:['#ff8ac4', '#fff3d8', '#7fe6d2'] },
+  teacup: { ride:'ufo', sparks:['#ffe2a8', '#ffb0c4', '#a8e0ff'] },
+  pirate: { ride:'cata', sparks:['#ffb04a', '#ffe08a', '#8a8a94'] },
+  snowball: { ride:'cata', sparks:['#ffffff', '#c8f0ff', '#9fe8ff'] },
+  duck: { ride:'sub', sparks:['#ffffff', '#bfeaff', '#ffdc4a'] },
+  angler: { ride:'sub', sparks:['#7ff5e4', '#7a5aa8', '#ffe9a0'] },
+  ronin: { ride:'mech', sparks:['#ff7a4a', '#ffe49a', '#e03a34'] },
+  knight: { ride:'mech', sparks:['#7fd0ff', '#ffffff', '#6a9cf0'] },
+  // the five legendary series, one of each for every vehicle (blender/liv_legend.py). legend: which light and which pieces accompany it, LEGEND in rideview.js
+  firebike: { ride:'bike', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seabike: { ride:'bike', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starbike: { ride:'bike', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icebike: { ride:'bike', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldbike: { ride:'bike', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  fireboard: { ride:'board', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seaboard: { ride:'board', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starboard: { ride:'board', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  iceboard: { ride:'board', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldboard: { ride:'board', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  fireskate: { ride:'skate', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seaskate: { ride:'skate', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starskate: { ride:'skate', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  iceskate: { ride:'skate', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldskate: { ride:'skate', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firesnow: { ride:'snow', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seasnow: { ride:'snow', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starsnow: { ride:'snow', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icesnow: { ride:'snow', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldsnow: { ride:'snow', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firecar: { ride:'car', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seacar: { ride:'car', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starcar: { ride:'car', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icecar: { ride:'car', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldcar: { ride:'car', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firecoach: { ride:'coach', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seacoach: { ride:'coach', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starcoach: { ride:'coach', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icecoach: { ride:'coach', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldcoach: { ride:'coach', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firemoto: { ride:'moto', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seamoto: { ride:'moto', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starmoto: { ride:'moto', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icemoto: { ride:'moto', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldmoto: { ride:'moto', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firetank: { ride:'tank', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seatank: { ride:'tank', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  startank: { ride:'tank', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icetank: { ride:'tank', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldtank: { ride:'tank', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  fireheli: { ride:'heli', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seaheli: { ride:'heli', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starheli: { ride:'heli', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  iceheli: { ride:'heli', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldheli: { ride:'heli', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  fireufo: { ride:'ufo', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seaufo: { ride:'ufo', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starufo: { ride:'ufo', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  iceufo: { ride:'ufo', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldufo: { ride:'ufo', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firecata: { ride:'cata', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seacata: { ride:'cata', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starcata: { ride:'cata', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icecata: { ride:'cata', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldcata: { ride:'cata', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firesub: { ride:'sub', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seasub: { ride:'sub', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starsub: { ride:'sub', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icesub: { ride:'sub', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldsub: { ride:'sub', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+  firemech: { ride:'mech', legend:'fire', sparks:['#ffb04a', '#ff5a2a', '#ffe9a0'] },
+  seamech: { ride:'mech', legend:'sea', sparks:['#8af4f0', '#ffb0c8', '#5ac8ff'] },
+  starmech: { ride:'mech', legend:'star', sparks:['#c8a8ff', '#ffe9a8', '#6ae0ff'] },
+  icemech: { ride:'mech', legend:'ice', sparks:['#a8fff0', '#ffffff', '#c0b0ff'] },
+  goldmech: { ride:'mech', legend:'gold', sparks:['#ffe08a', '#ff9a3a', '#fff6c8'] },
+};
+export const LIVERY_IDS = Object.keys(LIVERIES);
+export const modelOf = id => 'ride_'+LIVERIES[id].ride+'_'+id;
+/** All liveries of a vehicle, in the order above. */
+export const liveriesOf = ride => LIVERY_IDS.filter(id => LIVERIES[id].ride === ride);
+/** What a card says a player has put on: one digit per vehicle in the order of RIDES, 0 for the usual look; or a list of ids. Known ones only, one per vehicle. */
+export function cleanLiveries(v) {
+  if (typeof v === 'string') return RIDE_IDS.map((k, i) => liveriesOf(k)[+v[i] - 1]).filter(Boolean);
+  const seen = new Set();
+  return Array.isArray(v) ? LIVERY_IDS.filter(id => v.includes(id) && !seen.has(LIVERIES[id].ride) && seen.add(LIVERIES[id].ride)) : [];
+}
+/** The one a player has put on this vehicle, or undefined. */
+export const wornOn = (list, ride) => list?.find(id => LIVERIES[id].ride === ride);
+export const LIVERY_MODELS = LIVERY_IDS.map(modelOf);

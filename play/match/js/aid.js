@@ -1,0 +1,24 @@
+// Two small keys during a match and on its result: a picture of the screen, and a short form to report a problem with it. Only for players who are signed in (cfg.aid); the lobby keeps the picture and sends the report (core/desk.gd).
+// One tap on a kind is enough, because nobody can type much during a match. The match goes on behind the form when other people are in it.
+const $=i=>document.getElementById(i),KINDS=['畫面怪怪的','按了沒反應','卡頓或閃退','連線問題','其他'],MOST=480,WIDE=1280,BYTES=90000;
+const ICON={shot:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M8 7l1.5-2.8h5L16 7h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm4 2.3a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4zm0 1.6a2.6 2.6 0 1 1 0 5.2 2.6 2.6 0 0 1 0-5.2z"/></svg>',
+  form:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 1.8a7.2 7.2 0 1 0 0 14.4 7.2 7.2 0 0 0 0-14.4zM10.9 6.8h2.2v7h-2.2zm0 8.4h2.2v2.2h-2.2z"/></svg>'};
+let D,S={kind:0,text:'',log:false,img:'',busy:false,err:''},timer=0;
+/** d: {cfg, send, listen, sfx, place(), about(), frame(cb) hands over the canvases right after they were drawn, open(), close(), shown()} */
+export function aidInit(d){D=d;if(!d.cfg.aid)return;
+  for(const g of document.querySelectorAll('.aid')){g.innerHTML=`<button data-aid="shot" aria-label="截下這個畫面">${ICON.shot}</button><button data-aid="form" aria-label="回報問題">${ICON.form}</button>`;g.hidden=false;
+    g.onclick=e=>{const b=e.target.closest('[data-aid]');if(!b)return;D.sfx('ui');if(b.dataset.aid==='shot')return shoot();$('aidn').classList.remove('on');D.open()}}
+  d.listen('shot',m=>{S.img=typeof m.img==='string'&&/^data:image\/(webp|jpeg);base64,/.test(m.img)?m.img:'';note(S.img?'已截圖，按白色鈕就能附上並回報':'截圖沒有成功，請再試一次');if(D.shown())aidSheet($('sb'))});
+  d.listen('reported',m=>{S.busy=false;S.err='';if(m.ok){S={kind:0,text:'',log:false,img:'',busy:false,err:''};if(D.shown())D.close();note(String(m.note||'已送出'))}else{S.err=String(m.note||'沒有送出，請再試一次');if(D.shown())aidSheet($('sb'));else note(S.err)}})}
+function note(t){const n=$('aidn');n.textContent=t;n.classList.add('on');clearTimeout(timer);timer=setTimeout(()=>n.classList.remove('on'),2600)}
+/** The phone's own shell sees everything on the screen. Without one, only what is drawn in canvases can be kept: the scene, the bars over the heads and the map. */
+function shoot(){try{if(window.MistHost?.shoot?.())return}catch{}
+  D.frame((gl,over)=>{const c=document.createElement('canvas');c.width=Math.min(WIDE,gl.clientWidth*2|0);c.height=Math.round(c.width*gl.clientHeight/gl.clientWidth);const x=c.getContext('2d');x.drawImage(gl,0,0,c.width,c.height);x.drawImage(over,0,0,c.width,c.height);
+    const m=$('mm');if(m.offsetParent&&m.width)x.drawImage(m,0,0,c.width*.16,c.width*.16);
+    let u='';for(const q of[.7,.5,.3,.12]){u=c.toDataURL('image/webp',q);if(!u.startsWith('data:image/webp'))u=c.toDataURL('image/jpeg',q);if(u.length*.75<BYTES)break}D.send('shot',{img:u.slice(u.indexOf(',')+1)})})}
+/** The form, inside the sheet the other windows of the match use as well. */
+export function aidSheet(b){const full=()=>KINDS[S.kind]!=='其他'||S.text.trim();
+  b.innerHTML=`<h2>回報問題</h2><div class="aidf"><div class="aidp">${S.img?`<img src="${S.img}" alt="要附上的截圖"><button class="sec" data-a="drop">不要附上截圖</button>`:'<p>還沒有截圖。先關閉這裡，按黃色鈕截下有問題的畫面，再打開就會附上。</p>'}</div><div class="aidr"><div class="seg txt" role="group" aria-label="問題種類">${KINDS.map((k,i)=>`<button data-k="${i}" class="${i===S.kind?'on':''}">${k}</button>`).join('')}</div><textarea maxlength="${MOST}" rows="2" placeholder="可以補充說明（可不填）" aria-label="補充說明"></textarea><button class="aidt${S.log?' on':''}" data-a="log" role="checkbox" aria-checked="${S.log}"><i></i><span>附上技術紀錄（最近 14 天的錯誤，不含信箱和密碼）</span></button></div></div><p class="aidw">${S.err||'會一起送出暱稱、帳號代號、遊戲版本、手機型號、系統版本和目前戰場，不含信箱。'}</p><div class="foot"><button class="pri" data-a="send">${S.busy?'送出中…':'送出回報'}</button><button class="sec" data-close>取消</button></div>`;
+  const t=b.querySelector('textarea'),go=b.querySelector('[data-a=send]'),ready=()=>go.disabled=S.busy||!full();t.value=S.text;t.oninput=()=>{S.text=t.value;ready()};for(const k of['keydown','keyup'])t.addEventListener(k,e=>{if(e.key!=='Escape')e.stopPropagation()});ready();b.querySelector('.aidw').classList.toggle('bad',!!S.err);
+  b.querySelector('.aidf').onclick=e=>{const k=e.target.closest('[data-k]'),a=e.target.closest('[data-a]')?.dataset.a;if(k)S.kind=+k.dataset.k;else if(a==='drop')S.img='';else if(a==='log')S.log=!S.log;else return;D.sfx('ui');aidSheet(b)};
+  go.onclick=()=>{if(go.disabled)return;D.sfx('ui');S.busy=true;S.err='';D.send('report',{kind:S.kind,text:S.text.trim(),log:S.log,shot:!!S.img,place:D.place(),about:D.about()});aidSheet(b)}}

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>霧角戰域　電腦版</title>
+<meta name="description" content="霧角戰域 Misthorn 電腦網頁版：不用安裝，也不用註冊，打開就能和手機玩家一起對戰。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121a15">
+<link rel="stylesheet" href="match/css/fonts.css">
+<link rel="stylesheet" href="lobby/style.css">
+<script type="importmap">{"imports":{"three":"./match/vendor/three.module.js"}}</script>
+</head>
+<body>
+<div id="back" aria-hidden="true"></div>
+<main id="login" hidden>
+  <div class="brand"><h1>霧角戰域</h1><p>電腦網頁版，和手機玩家打同一場</p></div>
+  <form id="form">
+    <h2>直接玩</h2>
+    <p>不用註冊，也不用安裝。電腦版不留戰績，也沒有獎勵。</p>
+    <p id="say" class="bad" role="status"></p>
+    <button class="pri" id="go" type="submit">進入遊戲</button>
+    <p class="dim">和其他玩家對戰時，我們會記錄你的網路位址並保留 30 天，用來處理檢舉。被多人檢舉的位址會停用電腦版。</p>
+  </form>
+  <nav class="links" id="links"></nav>
+</main>
+
+<main id="hall" hidden>
+  <header><h1>出戰</h1><div class="tabs" id="roles" role="group" aria-label="英雄類別"></div><button class="sec" id="who" title="顯示給同場玩家的暱稱"></button><button class="sec" id="set">設定</button><button class="sec" id="folk" hidden>檢舉上一場玩家</button><button class="sec" id="out">離開</button></header>
+  <nav id="roster" aria-label="選擇英雄"></nav>
+  <section id="stage"><canvas id="view"></canvas><p id="busy" hidden>正在載入英雄</p></section>
+  <aside id="info"></aside>
+  <footer id="ways"></footer>
+  <section id="search" hidden><div><h2 id="sh"></h2><p id="ss" role="status"></p><b id="sc">0:00</b><p id="sw"></p><p id="sa"></p><p class="dim">對戰在玩家的裝置之間直接連線，連線的對方會知道你的網路位址。</p><div class="row"><button class="sec" id="bell" hidden>找到時通知我</button><button class="pri" id="stop">取消搜尋</button></div></div></section>
+</main>
+
+<main id="small" hidden><div class="brand"><h1>霧角戰域</h1><p>這是電腦版網頁，需要鍵盤和比較大的畫面。用手機玩請開啟霧角戰域 App。</p></div></main>
+<div id="match" hidden></div>
+<dialog id="ask"></dialog>
+<div id="toast" role="alert"></div>
+<noscript>需要開啟 JavaScript 才能遊玩。</noscript>
+<script type="module" src="lobby/app.js"></script>
+</body>
+</html>
