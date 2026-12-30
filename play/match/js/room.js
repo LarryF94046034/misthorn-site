@@ -3,7 +3,7 @@
 //
 // Everybody has one connection to the host. In a party every guest keeps a second one to the `heir`, the guest who takes over when the host goes. It is made during the match with the
 // host carrying the notes, so that nobody has to look for anybody when it is needed.
-import { Duel, cleanCard, cleanLook, delayFor, delayForAll } from './duel.js';
+import { Duel, cleanCard, cleanLook, delayFor, delayForAll, kindOf, kinds, mixOf } from './duel.js';
 import { modeOf, placesOf } from './modes.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),PIECE=16000,LATE=1500; // PIECE: bytes per message. LATE: ms in which everybody has noticed that the host is gone
 const ids=a=>Array.isArray(a)?a.slice(0,64).map(x=>typeof x==='string'?x.slice(0,40):''):[];
@@ -14,7 +14,7 @@ export class Room{
    *  dial(options): connect() of peer.js. signal(to,note): a note for a seat, or for an account while it comes in. offer({n,ban}): places that people can take over right now.
    *  look: how this player dresses the hero that the match has dealt out, {skin, acc}. The lobby cannot know it, so the devices tell each other in meet(), which writes it into the cards.
    *  say(text), loading(text), over(reason): what the player sees. gone: seconds of silence before a bot takes over. */
-  constructor(o){Object.assign(this,{ids:[],ban:[],party:false,mode:'rift',gone:8,hub:0,heir:-1,link:null,look:null},o);this.N=this.cards.length;this.names=this.cards.map(c=>c.name);
+  constructor(o){Object.assign(this,{ids:[],ban:[],party:false,mode:'rift',gone:8,hub:0,heir:-1,link:null,look:null},o);this.N=this.cards.length;this.names=this.cards.map(c=>c.name);this.who=this.cards.map(kindOf);
     this.links=new Map;this.spare=new Map;this.lost=new Set;this.coming=new Map;this.reports=new Map;this.net=null;this.turning=this.closed=false;this.offered='';if(this.link)this.links.set(this.hub,this.link);
     else for(const s of this.seat?[0]:this.cards.keys()){if(s===this.seat)continue;const l=this.dial({call:this.seat>0,room:this.seat?950:Math.min(950,3400/(this.N-1)|0),signal:n=>this.signal(s,n)});l.ready.catch(()=>{});this.links.set(s,l)}}
   get host(){return this.seat===this.hub}
@@ -43,13 +43,13 @@ export class Room{
   shut(id){if(id&&!this.ban.includes(id))this.ban.push(id)}
   wire(s,l){l.onfast=b=>this.net?.receive(b,s);l.on('bye',()=>this.lose(s,true));l.onlost=()=>this.lose(s);if(!this.party)return;
     l.on('relay',m=>{if(this.host){if((s===this.heir||m.to===this.heir)&&JSON.stringify(m).length<4000)this.links.get(m.to)?.send({k:'relay',from:s,note:m.note})}else if(s===this.hub)this.relayed(m.from|0,m.note)});
-    l.on('team',m=>{if(s!==this.hub||this.host)return;this.ids=ids(m.ids);this.ban=ids(m.ban);if(Number.isInteger(m.heir)&&m.heir!==this.heir)this.follow(m.heir)});
+    l.on('team',m=>{if(s!==this.hub||this.host)return;this.ids=ids(m.ids);this.ban=ids(m.ban);this.who=kinds(m.who,this.who);if(Number.isInteger(m.heir)&&m.heir!==this.heir)this.follow(m.heir)});
     l.on('delay',m=>s===this.hub&&this.net.slower(Math.min(10,m.d|0)));l.on('alive',()=>s===this.hub&&this.end('cut'))}
   // ---------------- the heir
   /** After every change: names the next host, tells everybody, and offers the free places. */
   settle(){const net=this.net;if(!net?.live||!this.party||!this.host||this.closed||this.quiet)return;const fit=s=>s>=0&&s!==this.seat&&net.peers[s].play&&this.links.get(s)?.open,h=fit(this.heir)?this.heir:net.peers.findIndex((_,s)=>fit(s));this.heir=h;
-    const t=JSON.stringify([h,this.ids,this.ban]);if(t!==this.told){this.told=t;for(const l of this.links.values())l.send({k:'team',heir:h,ids:this.ids,ban:this.ban})}
-    const n=net.players.filter(u=>!u.human).length,o=n+' '+this.ban.join();if(o!==this.offered){this.offered=o;this.offer({n,ban:this.ban})}}
+    const t=JSON.stringify([h,this.ids,this.ban,this.who]);if(t!==this.told){this.told=t;for(const l of this.links.values())l.send({k:'team',heir:h,ids:this.ids,ban:this.ban,who:this.who})}
+    const n=net.players.filter(u=>!u.human).length,mix=mixOf(this.who.filter((_,s)=>net.players[s]?.human)),o=n+' '+mix+' '+this.ban.join();if(o!==this.offered){this.offered=o;this.offer({n,ban:this.ban,mix})}}
   follow(h){this.heir=h;for(const l of this.spare.values())this.part(l);this.spare.clear();this.reports.clear();if(h<0||h===this.seat||!this.net?.playing)return;
     const l=this.dial({call:true,room:3000,signal:n=>this.links.get(this.hub)?.send({k:'relay',to:h,note:n})});l.ready.catch(()=>{});this.spare.set(h,l);this.wait(h,l)}
   /** A note that came through the host. For the heir it is always a new caller, for the others the answer of the heir. */
@@ -86,14 +86,14 @@ export class Room{
     card=cleanCard(card);const l=this.dial({call:false,room:850,signal:n=>this.signal(id,n)}),c={id,l};this.coming.set(seat,c);l.note(note);const mine=()=>this.coming.get(seat)===c;
     try{await l.ready;const trip=await l.measure();if(!mine()||!this.host){this.part(l);return}const d=delayForAll([trip,...[...this.links.values()].map(l=>l.rtt||0)]);this.links.set(seat,l);this.wire(seat,l);let asked=0,busy=false;
       l.on('log',async m=>{if(!mine()||busy||++asked>40)return;busy=true;const {from,to,bytes}=net.log.cut(Math.max(0,m.from|0)),z=packs&&bytes.length?await pour(bytes,CompressionStream):bytes;l.send({k:'log',from,to,n:z.length,z:packs});for(let i=0;i<z.length;i+=PIECE)l.data(z.slice(i,i+PIECE));busy=false});
-      l.on('live',m=>mine()&&l.send({k:'live',ok:net.watch(seat,m.from|0)}));l.on('sit',()=>mine()&&net.sit(seat,card.name,card.auto,d));
-      l.send({k:'welcome',seat,seed:this.seed,mode:this.mode,hub:this.seat,d,name:card.name,auto:card.auto,cards:this.cards,ids:this.ids,ban:this.ban});
+      l.on('live',m=>mine()&&l.send({k:'live',ok:net.watch(seat,m.from|0)}));l.on('sit',()=>{if(!mine())return;this.who[seat]=kindOf(card);net.sit(seat,card.name,card.auto,d)});
+      l.send({k:'welcome',seat,seed:this.seed,mode:this.mode,hub:this.seat,d,name:card.name,auto:card.auto,cards:this.cards,ids:this.ids,ban:this.ban,who:this.who});
       setTimeout(()=>mine()&&this.lose(seat),300000)}catch{if(mine()){this.coming.delete(seat);this.part(l)}}}
   // ---------------- newcomers, on their own device
   /** Asks a running match for its place. Resolves with everything the match page needs to build the Room. */
   static async enter({dial,card,signal,listen}){let taken;const no=new Promise((_,j)=>{taken=j}),l=dial({call:true,room:850,signal:n=>signal(0,n)});no.catch(()=>{});listen(n=>n?.no?taken(Error('taken')):l.note(n));
     const come=new Promise(r=>l.on('welcome',r));l.on('bye',()=>taken(Error('left')));try{await Promise.race([l.ready,no]);const m=await Promise.race([come,no,sleep(20000).then(()=>{throw Error('late')})]);
-      const cards=Array.isArray(m.cards)?m.cards.slice(0,10).map(cleanCard):[],N=cards.length,at=v=>Number.isInteger(v)&&v>=0&&v<N;const M=modeOf(m.mode);if(M.id!==m.mode||!M.drop||N>placesOf(M)||N<2||!at(m.seat)||!at(m.hub)||m.seat===m.hub)throw Error('welcome');
+      const cards=Array.isArray(m.cards)?m.cards.slice(0,10).map(cleanCard):[],N=cards.length,at=v=>Number.isInteger(v)&&v>=0&&v<N;const M=modeOf(m.mode);if(M.id!==m.mode||!M.drop||N>placesOf(M)||N<2||!at(m.seat)||!at(m.hub)||m.seat===m.hub)throw Error('welcome');const who=kinds(m.who,cards.map(kindOf));who[m.seat]=kindOf(cleanCard(card));cards.forEach((c,i)=>{c.dev=who[i]&8?'pc':'phone';c.fl=who[i]&7}); // the places may have changed hands since the cards were dealt
       return{link:l,cards,seat:m.seat,hub:m.hub,seed:m.seed>>>0,d:Math.max(3,Math.min(10,m.d|0)),name:cleanCard({name:m.name}).name,auto:m.auto===true,ids:ids(m.ids),ban:ids(m.ban),mode:M.id,party:true}}catch(e){l.ready.catch(()=>{});try{l.close()}catch{}throw e}}
   /** Computes the match up to now, then takes over. ready(): called when only the last moments are missing; the page builds its picture there. progress(0..1). */
   async catchUp(S,players,{ready,progress,slice=24}){const l=this.links.get(this.hub),net=this.start(S,players,this.d,{join:true}),pause=()=>sleep(0);net.name=this.name;net.auto=this.auto;this.quiet=true;this.wire(this.hub,l);let last=null,parts=[],have=0,done,first=0;

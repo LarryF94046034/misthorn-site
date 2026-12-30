@@ -5,11 +5,12 @@ import { ANSWER, ITEMS, ITEM_IDS, BAG, PARTS, TAGS, PAGES as KINDS, price, pageO
 import { walks, rideIn, RIDES, RIDE_IDS, RIGS, RIG_IDS, rideSkills, rideDamage, rideFormula, rigBlock, gunDamage, ANY, PASS, passCost, holds } from './rides.js';
 import { TAGGED, MAGIC, tagHtml } from './skilltags.js';
 import { HEROES } from './data.js';
+import { num, pct } from './say.js';
 import { swiping } from './swipe.js';
 const $=i=>document.getElementById(i),img=id=>`assets/ui/i_it_${id}.webp`,lic=k=>`assets/ui/i_lic_${k}.webp`,isRide=id=>id===ANY||id in RIDES,ride=id=>id===ANY?{...PASS,tier:3,cost:passCost(me.hero)}:RIDES[id],licName=id=>id===ANY?PASS.name:RIDES[id].name+'駕照',isRig=id=>id in RIGS,rig=k=>`assets/ui/i_rig_${k}.webp`,NO={own:'已裝備',ride:'搭乘直升機時才能購買',full:'飛彈已滿'};
 export const STAT={atk:'攻擊',ap:'魔能',hp:'生命',arm:'物防',mr:'魔防',as:'攻速',crit:'暴擊率',critd:'暴擊傷害',sp:'技能傷害',cdr:'冷卻縮減',ms:'移動速度',ls:'吸血',pen:'物防穿透',mpen:'魔防穿透',mp:'魔力',mpr:'每秒回魔'};
 const flat=new Set(['atk','ap','hp','arm','mr','mp','mpr']),TIER={1:'素材',2:'部件',3:'成品',4:'專屬裝備'};
-export const statText=st=>Object.entries(st).map(([k,v])=>`${STAT[k]} +${flat.has(k)?v:Math.round(v*100)+'%'}`);
+export const statText=st=>Object.entries(st).map(([k,v])=>`${STAT[k]} +${(flat.has(k)?num:pct)(v)}`);
 const ALL=KINDS.map(k=>[k,{rec:'推薦',all:'全部'}[k]||PARTS[k]]);
 let PAGES=ALL; // without the licences on maps that have no vehicles
 let me=null,sim=null,page=0,root=null,sel=null,slot=-1,D={},sig='',built=null;

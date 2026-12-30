@@ -1,6 +1,7 @@
 // Who plays here: nobody in particular. The web version has no accounts; for as long as somebody looks for other players and plays with them, the friends service lends them one (server/visit.py).
 // It also says whether this address is locked and what is switched off at the moment (docs/LIVE_OPS.md). Nothing is ever written to an account.
 import { ORDER, HEROES } from '../match/js/data.js';
+import { read, tune } from '../match/js/tune.js';
 let info, api, desk; // what tools/web_files.mjs has read from the game's data
 export const setup = d => { info = d; api = `https://${d.playfab.title_id}.playfabapi.com/`; desk = d.social; };
 const KEEP = 45; // seconds between two signs of life; after three minutes without one the account goes to somebody else
@@ -29,14 +30,17 @@ const NONE = '暫時連不上伺服器，可以先玩人機練習。';
 async function settings(text) {
   let v; try { v = JSON.parse(text || '{}'); } catch {} if (!v || typeof v !== 'object' || Array.isArray(v)) return;
   const yes = k => v[k] === true || typeof v[k] === 'string' && v[k].trim().toLowerCase() === 'true';
-  live = { shut: yes('maintenance'), alone: yes('disable_online'), least: Number.isInteger(v.minimum_build) ? v.minimum_build : 0, message: typeof v.message === 'string' ? v.message.slice(0, 300) : '', off: [...new Set(Array.isArray(v.disabled_heroes) ? v.disabled_heroes.filter(h => ORDER.includes(h)) : [])].sort() };
-  liveKey = live.off.length ? '-live-' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(live.off))))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16) : '';
+  live = { shut: yes('maintenance'), alone: yes('disable_online'), least: Number.isInteger(v.minimum_build) ? v.minimum_build : 0, message: typeof v.message === 'string' ? v.message.slice(0, 300) : '', off: [...new Set(Array.isArray(v.disabled_heroes) ? v.disabled_heroes.filter(h => ORDER.includes(h)) : [])].sort(), tune: typeof v.tune === 'string' && read(v.tune).values.size ? v.tune : '' };
+  tune(live.tune);
+  liveKey = live.off.length || live.tune ? '-live-' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(live.off) + (live.tune ? '|' + live.tune : ''))))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16) : '';
 }
 async function take(d) { there = true; if (Number.isFinite(d.now)) shift = d.now - Date.now() / 1000; held = d.held?.until || 0; if (typeof d.live === 'string' && !held) await settings(d.live); }
 /** Asks how things are. Without an answer what was known before goes on, and practice against bots is always possible. */
 export async function refresh() { const r = await service('news'); if (r.data) await take(r.data); else there = false; }
 export const disabled = () => [...live.off || []];
-/** Only devices with the same rules and the same heroes can compute the same match. */
+/** Changed numbers of heroes, skills and monsters, or "". */
+export const tuned = () => live.tune || '';
+/** Only devices with the same rules, the same heroes and the same numbers can compute the same match. */
 export const rules = () => info.rules + liveKey;
 /** Why nobody may play here at the moment, or "". */
 export const gate = () => locked() || (live.least > info.build ? '遊戲已經更新，請重新整理這個網頁。' : live.shut ? live.message || '伺服器維護中，請稍後再試。' : '');

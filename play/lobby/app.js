@@ -5,7 +5,7 @@ import { TAGGED, EVO, EVO_AT, evoText, evolved, tagHtml, mmss } from '../match/j
 import { ROUTE } from '../match/js/items.js';
 import { MODES } from '../match/js/modes.js';
 import { nameProblem } from '../match/js/names.js';
-import { ACTS, keysLoad, keysSaved, rawKey, bind, cap } from '../match/js/keys.js';
+import { ACTS, keysLoad, keysSaved, keysSet, keysNow, rawKey, mouseKey, bind, cap } from '../match/js/keys.js';
 import * as acc from './account.js';
 import * as music from './music.js';
 import { Meet, Places } from './meet.js';
@@ -84,25 +84,30 @@ $('folk').onclick = folk;
 let taking = '';
 function settings() {
   const seg = (id, l, v) => `<div class="tabs" id="${id}">${l.map(([k, n]) => `<button data-v="${k}" class="${k === v ? 'on' : ''}">${n}</button>`).join('')}</div>`, slide = (id, v) => `<input type="range" id="${id}" min="0" max="1" step=".05" value="${v}">`;
-  ask(`<h2>設定</h2><p class="dim">設定存在這個瀏覽器。</p><div class="set"><label for="vm">音樂</label>${slide('vm', store.get('mus', .5))}<label for="vs">音效</label>${slide('vs', store.get('vol', .8))}<span>畫質</span>${seg('vq', [['low', '流暢'], ['mid', '均衡'], ['high', '精緻']], store.get('q', '') || 'high')}<span>幀率</span>${seg('vf', [['eco', '省電'], ['60', '順暢'], ['max', '不限']], store.get('fps', 'max'))}</div><h3>按鍵</h3><p class="dim">點一個動作，再按想用的鍵；和別的動作重複時會互相交換。</p><div class="keys" id="kg"></div><div class="row links">${links}</div><div class="row"><button class="sec" id="kb">恢復預設按鍵</button><button class="pri" data-close>完成</button></div>`, () => {
+  ask(`<h2>設定</h2><p class="dim">設定存在這個瀏覽器。</p><div class="set"><label for="vm">音樂</label>${slide('vm', store.get('mus', .5))}<label for="vs">音效</label>${slide('vs', store.get('vol', .8))}<span>畫質</span>${seg('vq', [['low', '流暢'], ['mid', '均衡'], ['high', '精緻']], store.get('q', '') || 'high')}<span>幀率</span>${seg('vf', [['eco', '省電'], ['60', '順暢'], ['max', '不限']], store.get('fps', 'max'))}</div><h3>配對</h3><div class="set" id="mp">${[['show_dev', '顯示玩家裝置', '標出每位玩家用手機或電腦'], ['show_yield', '顯示永不投降', '5V5 標出誰開了「永不投降」']].map(([k, n, t]) => `<label for="${k}">${n}</label><span><input type="checkbox" id="${k}"${shows(k) ? ' checked' : ''}> <small class="dim">${t}；關閉後，你和別人互相看不到。</small></span>`).join('')}</div><h3>按鍵</h3><p class="dim">點一個動作，再按想用的鍵或滑鼠右鍵、中鍵；和別的動作重複時會互相交換。左鍵固定是攻擊與確認。</p><div class="keys" id="kg"></div><div class="row links">${links}</div><div class="row"><button class="sec" data-set="wasd">WASD 鍵位（預設）</button><button class="sec" data-set="click">右鍵移動鍵位</button><button class="pri" data-close>完成</button></div>`, () => {
     $('vm').oninput = e => { store.set('mus', +e.target.value); music.volume(); }; $('vs').oninput = e => store.set('vol', +e.target.value);
     for (const [id, k] of [['vq', 'q'], ['vf', 'fps']]) $(id).onclick = e => { const v = e.target.dataset.v; if (v) { store.set(k, v); for (const b of $(id).children) b.classList.toggle('on', b === e.target); } };
-    $('kg').onclick = e => { const b = e.target.closest('[data-a]'); if (b) { taking = ACTS[b.dataset.a][0]; keyList(); } }; $('kb').onclick = () => { taking = ''; keysLoad(null); store.set('keys', {}); keyList(); }; keyList();
+    $('mp').onchange = e => store.set(e.target.id, e.target.checked);
+    $('kg').onclick = e => { const b = e.target.closest('[data-a]'); if (b) { taking = ACTS[b.dataset.a][0]; keyList(); } }; for (const b of document.querySelectorAll('#ask [data-set]')) b.onclick = () => { taking = ''; keysSet(b.dataset.set); store.set('keys', keysSaved()); keyList(); }; $('kg').oncontextmenu = e => e.preventDefault(); keyList();
   });
 }
-const keyList = () => { $('kg').innerHTML = ACTS.map(([k, n], i) => `<button data-a="${i}" class="${k === taking ? 'on' : ''}"><span>${n}</span><kbd>${k === taking ? '請按鍵' : cap(k)}</kbd></button>`).join(''); };
-addEventListener('keydown', e => { if (!taking) return; e.preventDefault(); e.stopPropagation(); const k = rawKey(e); if (k !== 'escape' && !bind(taking, k)) return; taking = ''; store.set('keys', keysSaved()); keyList(); }, true);
+const keyList = () => { $('kg').innerHTML = ACTS.map(([k, n], i) => `<button data-a="${i}" class="${k === taking ? 'on' : ''}"><span>${n}</span><kbd>${k === taking ? '請按鍵' : cap(k)}</kbd></button>`).join(''); for (const b of document.querySelectorAll('#ask [data-set]')) b.classList.toggle('on', b.dataset.set === keysNow()); };
+const takeKey = k => { if (k !== 'escape' && !bind(taking, k)) return; taking = ''; store.set('keys', keysSaved()); keyList(); };
+addEventListener('keydown', e => { if (!taking) return; e.preventDefault(); e.stopPropagation(); takeKey(rawKey(e)); }, true);
+addEventListener('mousedown', e => { const k = taking && mouseKey(e); if (k) { e.preventDefault(); e.stopPropagation(); takeKey(k); } }, true);
 $('ask').addEventListener('close', () => { taking = ''; }); $('set').onclick = settings;
 
 // ---------- looking for players
 /** Only what a match needs, in the sizes phones expect (lobby_api.gd, trim). The match page checks the values themselves. */
 function trim(c) {
   const ids = (a, n) => Array.isArray(a) ? a.slice(0, n).map(x => String(x).slice(0, 12)) : [], text = (v, n) => String(v ?? '').slice(0, n), look = v => typeof v === 'string' ? /^w([0-9a-z]{2}){1,20}$/.test(v) ? v : 0 : Number.isSafeInteger(v) && v > 0 ? v : 0;
-  return { hero: text(c.hero, 12), spell: text(c.spell, 12), route: ids(c.route, 10), skin: Number.isFinite(c.skin) ? Math.min(Math.max(Math.trunc(c.skin), 0), 9) : 0, acc: look(c.acc), name: text(c.name, 12), auto: c.auto === true, nosup: c.nosup === true, dev: c.dev === 'pc' ? 'pc' : 'phone', lic: ids(c.lic, 14), rig: ids(c.rig, 1), liv: typeof c.liv === 'string' ? c.liv.slice(0, 13) : '' };
+  return { hero: text(c.hero, 12), spell: text(c.spell, 12), route: ids(c.route, 10), skin: Number.isFinite(c.skin) ? Math.min(Math.max(Math.trunc(c.skin), 0), 9) : 0, acc: look(c.acc), name: text(c.name, 12), auto: c.auto === true, nosup: c.nosup === true, dev: c.dev === 'pc' ? 'pc' : 'phone', fl: Number.isInteger(c.fl) && c.fl > 0 && c.fl < 8 ? c.fl : 0, lic: ids(c.lic, 14), rig: ids(c.rig, 1), liv: typeof c.liv === 'string' ? c.liv.slice(0, 13) : '' };
 }
-const card = () => ({ hero: my.hero, spell: my.spell, route: ROUTE[my.hero], skin: 0, acc: 0, liv: '', name: nick(), auto: store.get('auto', false) === true, lic: [], rig: [], nosup: my.nosup, dev: 'pc' });
+const card = () => ({ hero: my.hero, spell: my.spell, route: ROUTE[my.hero], skin: 0, acc: 0, liv: '', name: nick(), auto: store.get('auto', false) === true, lic: [], rig: [], nosup: my.nosup, dev: 'pc', fl: (store.get('noyield', false) === true && shows('show_yield') ? 1 : 0) | (shows('show_dev') ? 0 : 2) });
+/** Hiding works both ways: whoever does not show something does not see it of others either (crew_row.gd). */
+const shows = k => store.get(k, true) !== false;
 const env = { conf: D.duel, modes: MODES, rules: acc.rules, login: acc.entity, post: acc.post, trim, blocked: () => false, disabled: acc.disabled, relay: acc.relay, wait: pause };
-const meet = new Meet(env, { changed: t => { $('ss').textContent = t; }, failed: m => { acc.giveBack(); closeSearch(); toast(m); }, found }), places = new Places(env, (id, c, note) => tell({ type: 'join', id, card: c, note }));
+const meet = new Meet(env, { changed: t => { $('ss').textContent = t; crew(); }, failed: m => { acc.giveBack(); closeSearch(); toast(m); }, found }), places = new Places(env, (id, c, note) => tell({ type: 'join', id, card: c, note }));
 let asking = false; // an account is being borrowed
 async function search(m) {
   if (meet.state !== 'idle' || frame || asking) return;
@@ -114,6 +119,13 @@ async function search(m) {
   $('bell').hidden = !('Notification' in window) || Notification.permission !== 'default'; $('search').hidden = false; $('stop').focus(); view?.nap();
   $('ss').textContent = '正在準備連線'; asking = true; const no = await acc.borrow(nick()); asking = false; if (no) { closeSearch(); draw(); return toast(no); } if ($('search').hidden) return acc.giveBack(); // given up meanwhile
   clock = setInterval(() => { $('sc').textContent = mmss(meet.elapsed | 0); }, 250); acc.askRelay(); meet.search(card(), m);
+}
+/** Who is already there: one box per place, with phone or computer and a flag for those who never give up. */
+const SIGN = { phone: ['手機', '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>'], pc: ['電腦', '<rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8.5 20.5h7M12 16.5v4"/>'], '': ['未顯示裝置', '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>'], never: ['永不投降', '<path d="M6 21.5V3.5M6 4.5h12l-3 4 3 4H6"/>'] };
+function crew() {
+  const sign = k => `<svg viewBox="0 0 24 24" class="d${k}"><title>${SIGN[k][0]}</title>${SIGN[k][1]}</svg>`, L = meet.mode === 'fill' ? [] : meet.people, dev = c => c.fl & 2 || !shows('show_dev') ? '' : c.dev, never = c => c.fl & 1 && shows('show_yield');
+  $('crew').innerHTML = L.length ? Array.from({ length: meet.size }, (_, i) => L[i] ? `<i class="in">${sign(dev(L[i]))}${never(L[i]) ? sign('never') : ''}</i>` : '<i></i>').join('') : '';
+  const n = k => L.filter(c => dev(c) === k).length, some = n('phone') + n('pc'); $('cw').textContent = [...['phone', 'pc'].filter(n).map(k => `${SIGN[k][0]} ${n(k)}`), ...n('') && some ? [`${SIGN[''][0]} ${n('')}`] : [], ...L.some(never) ? [`${SIGN.never[0]} ${L.filter(never).length}`] : []].join('　');
 }
 function closeSearch() { clearInterval(clock); $('search').hidden = true; view?.wake(); }
 $('stop').onclick = () => { meet.cancel(); acc.giveBack(); closeSearch(); }; $('bell').onclick = async () => { await Notification.requestPermission(); $('bell').hidden = true; };
@@ -130,8 +142,8 @@ async function bots(mode) { if (frame || asking || meet.state !== 'idle') return
 window.mistWeb = w => w.frameElement === frame ? { post: s => { if (w.frameElement === frame && frame) handle(JSON.parse(s)); } } : null;
 const tell = m => frame?.contentWindow?.mistMsg?.(m);
 function open(extra) {
-  view?.rest(); const { skin, acc: a, dev, ...c } = card();
-  const cfg = { ...c, skin, acc: a, diff: my.diff, free: true, quiet: true, rank: false, disabled_heroes: acc.disabled(), ...extra };
+  view?.rest(); const { skin, acc: a, dev, fl, ...c } = card();
+  const cfg = { ...c, show_dev: shows('show_dev'), show_yield: shows('show_yield'), skin, acc: a, diff: my.diff, free: true, quiet: true, rank: false, disabled_heroes: acc.disabled(), tune: acc.tuned(), ...extra };
   frame = document.createElement('iframe'); frame.title = '對戰'; frame.allow = 'autoplay; fullscreen'; frame.src = 'match/index.html?host=web#' + encodeURIComponent(JSON.stringify(cfg));
   frame.onload = () => frame?.contentWindow.focus(); $('match').hidden = false; $('match').replaceChildren(frame); $('hall').inert = true;
 }
@@ -142,7 +154,7 @@ function handle(m) {
   else if (m.type === 'result') places.close();
   else if (m.type === 'duel_ready') meet.watch((from, note) => tell({ type: 'signal', from, note }));
   else if (m.type === 'signal') { if (m.note && typeof m.note === 'object') m.id !== undefined ? places.answer(String(m.id), m.note) : meet.tell(m.to | 0, m.note); }
-  else if (m.type === 'open') places.offer(off.length ? 0 : m.n | 0, Array.isArray(m.ban) ? m.ban : []);
+  else if (m.type === 'open') places.offer(off.length ? 0 : m.n | 0, Array.isArray(m.ban) ? m.ban : [], m.mix & 3);
   else if (m.type === 'begin') meet.finish();
   else if (m.type === 'exit') shut(WHY[m.reason]);
   else if (m.type === 'error') shut('對戰畫面打不開，請關掉其他分頁或把畫質改成流暢再試。');

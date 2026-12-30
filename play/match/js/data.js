@@ -124,10 +124,16 @@ export const DRIVER={role:'駕駛',name:'備用載具',wait:60,desc:'搭乘的�
 export const UNLOCK={s1:1,s3:2,s2:4};
 // Seconds of a match at which heroes reached these levels, median of bot matches (node balance.mjs prints it). Only for the texts; no rule reads it.
 export const LEVEL_AT={2:90,3:150,4:230};
+/** The other monsters. first/every: seconds until they appear and return; hp, hpT and atk, atkT: at the start of the match and per second of it; xp, gold: for slaying one (gold of the boss: for each hero of the team).
+ *  camp.heal: share of the slayer's life that comes back. boss.slam: damage of its leap as a multiple of its attack, stun: how long it stuns, gap: seconds between two of them.
+ *  boss.life: how long its power lasts, dmg: more damage for the heroes, wave: more life and attack for the minions of the team. */
+export const MONS={
+ camp:{first:18,every:42,hp:430,hpT:.9,atk:34,atkT:.05,arm:10,as:.8,ms:4,xp:34,gold:58,heal:.09},
+ boss:{first:150,every:140,hp:3000,hpT:4.2,atk:115,atkT:.16,arm:30,as:.55,ms:3.6,xp:190,gold:150,slam:1.6,stun:.7,gap:7,life:75,dmg:.18,wave:.35}};
 /** Two monsters of the big map leave a blessing to the hero who slays them (map.buffs says where). first/every: seconds until the first one and between two, hp/atk: at the start and per second,
  *  xp/gold: for slaying it. The blessing lasts `life` seconds; whoever brings its bearer down takes what is left of it, at least `least` seconds.
  *  blue: share of the mana pool back per second, share of the cooldown removed. red: basic attacks slow (near / from afar) and burn for `n` seconds, damage per second at level 1 and per level. */
-export const BLESS={first:30,every:90,life:75,least:25,hp:[1150,2.4],atk:[60,.09],xp:115,gold:140,
+export const BLESS={first:30,every:90,life:75,least:25,hp:[1150,2.4],atk:[60,.09],arm:18,as:.7,ms:4,xp:115,gold:140,
  blue:{name:'蒼潮古獸',gift:'蒼潮祝福',c:'#5ab4ff',mp:.015,cd:.15,does:'持續恢復魔力，技能冷卻縮短 15%'},
  red:{name:'赤燼古獸',gift:'赤燼祝福',c:'#ff6a3c',slow:[.2,.1],slowT:1.2,burn:[12,5],n:3,does:'普攻會減速並灼燒目標 3 秒'}};
 export const SPELLS={

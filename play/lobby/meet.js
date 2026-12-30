@@ -8,6 +8,9 @@ const ids = l => l.Members.map(m => m.MemberEntity.Id), member = (l, id) => l.Me
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const count = units => units.reduce((s, u) => s + u.n, 0);
 
+/** Who is among some people (lobby_api.gd, mix): 1 somebody on a computer, 2 somebody who wants to meet phones only. Those two do not mix. */
+const mix = cards => cards.reduce((s, c) => s | (c.dev === 'pc' ? 1 : 0) | (c.fl & 4 ? 2 : 0), 0), clash = (a, b) => !!(a & 1 && b & 2 || a & 2 && b & 1);
+
 /** What both kinds of lobby have in common. env: {conf: data/duel.json, modes, rules(), login() -> {key, entity}, post(path, body, key) -> {data} or {error}, trim(card), blocked(id), disabled(), relay() -> ice servers, wait(seconds)} */
 class Lobby {
   constructor(env) { this.env = env; this.conf = env.conf; this.run = 0; this.lobby = ''; this.key = ''; this.me = {}; this.shift = 0; this.t0 = performance.now(); }
@@ -57,8 +60,8 @@ export class Meet extends Lobby {
   /** The caller has asked account.js first whether this match may begin. */
   search(card, mode) {
     if (this.state !== 'idle') return;
-    this.rules = this.env.rules(); this.off = this.env.disabled(); this.state = 'search'; this.mode = mode; this.t0 = performance.now(); this.joined = 1; this.crowded = false; this.run++;
-    this.card = this.env.trim(card); this.skip = new Set(); this.seen = new Map(); this.late = new Map(); this.host = false; this.out = {}; this.tagged = ['', 1, 0];
+    this.rules = this.env.rules(); this.off = this.env.disabled(); this.state = 'search'; this.mode = mode; this.t0 = performance.now(); this.joined = 1; this.crowded = this.apart = false; this.run++;
+    this.card = this.env.trim(card); this.people = [this.card]; this.skip = new Set(); this.seen = new Map(); this.late = new Map(); this.host = false; this.out = {}; this.tagged = ['', 1, 0, 0];
     this.loop(this.run);
   }
   cancel() { this.run++; this.state = 'idle'; this.leave(); }
@@ -96,12 +99,12 @@ export class Meet extends Lobby {
     }
   }
   tell_state() {
-    this.on.changed(this.mode === 'fill' ? this.lobby ? '找到空位，等待戰場回應' : '目前沒有空位，繼續等待' : this.size === 2 ? this.joined < 2 ? '正在尋找對手' : '找到對手，等待回應'
+    this.on.changed(this.mode === 'fill' ? this.lobby ? '找到空位，等待戰場回應' : '目前沒有空位，繼續等待' : this.apart && this.joined <= 1 ? '其他房間只收手機玩家，正在等其他人' : this.size === 2 ? this.joined < 2 ? '正在尋找對手' : '找到對手，等待回應'
       : this.crowded && this.joined <= 1 ? '其他房間的這位英雄已額滿，換英雄會更快' : `已加入 ${this.joined}／${this.size} 位玩家`);
   }
 
   // ---------- the lobby
-  tags() { return { string_key1: this.mode, string_key2: this.rules, string_key3: this.tagged[0] || '-', number_key1: '' + Math.floor(this.now()), number_key5: '0', number_key3: '' + this.tagged[1], number_key4: '' + this.tagged[2] }; }
+  tags() { return { string_key1: this.mode, string_key2: this.rules, string_key3: this.tagged[0] || '-', number_key1: '' + Math.floor(this.now()), number_key5: '0', number_key3: '' + this.tagged[1], number_key4: '' + this.tagged[2], number_key6: '' + this.tagged[3] }; }
   data() { return { card: JSON.stringify(this.card) }; }
   async open() {
     this.seen.clear(); this.late.clear(); this.tagged = this.roomFor([this.mine()]);
@@ -111,9 +114,10 @@ export class Meet extends Lobby {
     let where = `string_key1 eq '${this.mode}' and string_key2 eq '${this.rules}' and number_key1 ge ${Math.floor(this.now() - this.conf.fresh)} and lobby/membershipLock eq 'Unlocked' and lobby/memberCountRemaining gt 0`;
     if (this.mode === 'fill') where += ' and number_key2 gt 0'; else if (this.all()) where += ' and number_key4 ge 1';
     const r = await this.call('FindLobbies', { Filter: where, Pagination: { PageSizeRequested: 20 } }); if (!r.data) return null;
-    const there = q => Math.max(q.CurrentPlayers || 1, +(q.SearchData?.number_key3 || 0)), out = []; this.crowded = false;
+    const there = q => Math.max(q.CurrentPlayers || 1, +(q.SearchData?.number_key3 || 0)), out = [], own = mix([this.card]); this.crowded = this.apart = false;
     for (const q of r.data.Lobbies || []) {
       if (q.LobbyId === this.lobby || this.skip.has(q.LobbyId) || !q.Owner || q.Owner.Id === this.me.Id || this.env.blocked(q.Owner.Id)) continue;
+      if (clash(own, +(q.SearchData?.number_key6 || 0))) { this.apart = true; continue; }
       if (this.picky() && (q.SearchData?.string_key3 || '').split(',').includes(this.card.hero)) { this.crowded = true; continue; }
       // whoever waits with fewer people moves to the others; among equals only the one with the larger number, or they would swap places for ever
       const n = there(q); if (this.lobby && (n < this.joined || n === this.joined && q.LobbyId > this.lobby)) continue;
@@ -121,7 +125,7 @@ export class Meet extends Lobby {
     }
     shuffle(out); if (this.mode !== 'fill') out.sort((a, b) => b.there - a.there); return out.slice(0, 3);
   }
-  forget() { this.lobby = ''; this.host = false; this.joined = 1; }
+  forget() { this.lobby = ''; this.host = false; this.joined = 1; this.people = [this.card]; }
   leave() { const id = this.lobby; this.forget(); if (id) this.call('LeaveLobby', { LobbyId: id, MemberEntity: this.me }); }
   async join(run, q) {
     if (this.lobby) this.leave();
@@ -134,40 +138,42 @@ export class Meet extends Lobby {
   async waitAsHost(run, l) {
     const out = await this.sortOut(run, l); if (!this.alive(run)) return true;
     l.Members = l.Members.filter(m => !out.includes(m.MemberEntity.Id));
-    const units = this.units(l); this.joined = count(units);
+    const units = this.units(l); this.joined = count(units); this.see(l);
     if (l.Members.length >= this.size && (!this.all() || this.agreed(l))) return await this.beginAsHost(run, l);
     const full = this.roomFor(units);
     if (full.join('|') !== this.tagged.join('|') || this.elapsed - this.beat > this.m('heartbeat')) { this.tagged = full; this.beat = this.elapsed; await this.call('UpdateLobby', { LobbyId: this.lobby, SearchData: this.tags(), LobbyData: { beat: '' + Math.floor(this.now()) } }); }
     return false;
   }
+  cardOf(l, i) { return i === this.me.Id ? this.card : this.env.trim(read(member(l, i), 'card')); }
+  see(l) { this.people = ids(l).map(i => this.cardOf(l, i)); }
   /** A full party starts only once every guest has said yes to exactly these people. */
   agreed(l) { const c = this.crew(l); return ids(l).every(i => i === this.me.Id || (member(l, i).yes || '') === c); }
   crew(l) { return md5(ids(l).sort((a, b) => a < b ? -1 : a > b ? 1 : 0).join(',')).slice(0, 12); }
-  mine() { return { g: '', n: 1, ids: [this.me.Id], heroes: [this.card.hero] }; }
+  mine() { return { g: '', n: 1, ids: [this.me.Id], heroes: [this.card.hero], mix: mix([this.card]) }; }
   /** The people of a lobby as units: somebody alone, or a group that must not be torn apart. n counts everybody of a group, ids those who have arrived. */
   units(l) {
     const out = [this.mine()], by = Object.create(null); // the names come from other people
     for (const i of ids(l)) {
       if (i === this.me.Id) continue;
-      const g = this.all() ? String(member(l, i).g || '') : '', [id, k] = g.split(':'), hero = String(read(member(l, i), 'card').hero || '');
-      if (by[id] && by[id].ids.length < by[id].n) { by[id].ids.push(i); by[id].heroes.push(hero); continue; }
-      const n = g.includes(':') && !by[id] ? Math.min(Math.max(parseInt(k) || 1, 1), this.team()) : 1, u = { g: id, n, ids: [i], heroes: [hero] };
+      const g = this.all() ? String(member(l, i).g || '') : '', [id, k] = g.split(':'), hero = String(read(member(l, i), 'card').hero || ''), who = mix([this.cardOf(l, i)]);
+      if (by[id] && by[id].ids.length < by[id].n) { by[id].ids.push(i); by[id].heroes.push(hero); by[id].mix |= who; continue; }
+      const n = g.includes(':') && !by[id] ? Math.min(Math.max(parseInt(k) || 1, 1), this.team()) : 1, u = { g: id, n, ids: [i], heroes: [hero], mix: who };
       if (n > 1) by[id] = u; out.push(u);
     }
     return out;
   }
   fits(units) { return pack(units, this.kind().teams, this.team(), this.picky()).length > 0; }
-  /** What people who are searching have to know: heroes there is no place for, places taken, largest group that still fits. */
+  /** What people who are searching have to know: heroes there is no place for, places taken, largest group that still fits, and who is there. */
   roomFor(units) {
-    if (!this.all()) return ['', count(units), 0];
+    const who = units.reduce((s, u) => s | u.mix, 0); if (!this.all()) return ['', count(units), 0, who];
     const more = (n, heroes) => this.fits([...units, { g: '', n, ids: [], heroes }]); let n = this.team(); while (n > 0 && !more(n, [])) n--;
-    return [this.picky() ? [...new Set(units.flatMap(u => u.heroes))].filter(h => !more(1, [h])).join(',') : '', count(units), n];
+    return [this.picky() ? [...new Set(units.flatMap(u => u.heroes))].filter(h => !more(1, [h])).join(',') : '', count(units), n, who];
   }
   /** Puts out whoever is blocked, has stopped giving signs of life, belongs to a group that does not turn up, or cannot be put on any team. A group goes as a whole. */
   async sortOut(run, l) {
     const out = [], stay = [];
     for (const u of this.units(l)) {
-      let bad = u.ids.some(i => i !== this.me.Id && this.env.blocked(i));
+      let bad = u.ids.some(i => i !== this.me.Id && this.env.blocked(i)) || stay.some(s => clash(s.mix, u.mix));
       if (this.all()) {
         for (const i of u.ids) { const b = String(member(l, i).b || ''), s = this.seen.get(i); if (!s || s[0] !== b) this.seen.set(i, [b, this.elapsed]); if (i !== this.me.Id && this.elapsed - this.seen.get(i)[1] > this.m('silent')) bad = true; }
         if (u.ids.length === u.n) this.late.delete(u.g); else if (stay.length) { if (!this.late.has(u.g)) this.late.set(u.g, this.elapsed); bad ||= this.elapsed - this.late.get(u.g) > this.m('gather'); }
@@ -189,14 +195,14 @@ export class Meet extends Lobby {
     if (!r.data) return false; this.beginMatch(0, seed, seats, cards); return true;
   }
   async waitAsGuest(run, l) {
-    const theirs = l.SearchData?.string_key2 || this.rules; if (theirs !== this.rules && (theirs + this.rules).includes('-live-')) { this.stop(run, '英雄維護設定不同，請重新配對。'); return true; }
+    const theirs = l.SearchData?.string_key2 || this.rules; if (theirs !== this.rules && (theirs + this.rules).includes('-live-')) { this.stop(run, '遊戲設定剛剛更新，請重新配對。'); return true; }
     const d = notes(l), host = l.Owner?.Id || '';
     if (d.seats !== undefined) {
       let seats; try { seats = JSON.parse(d.seats); } catch {}
       if (Array.isArray(seats) && seats.length > 1 && seats.length <= this.size && seats[0] === host && seats.includes(this.me.Id)) { const hd = member(l, host); this.beginMatch(seats.indexOf(this.me.Id), parseInt(d.seed) || 0, seats, seats.map((_, i) => read(hd, 'c' + i))); return true; }
       this.giveUp(l); return false;
     }
-    this.joined = Math.max(l.Members.length, parseInt(l.SearchData?.number_key3) || 0);
+    this.see(l); this.joined = Math.max(l.Members.length, parseInt(l.SearchData?.number_key3) || 0);
     if (!ids(l).includes(this.me.Id) || ids(l).some(this.env.blocked)) { this.giveUp(l); return false; }
     if ((d.beat || '') !== this.pulse) { this.pulse = d.beat || ''; this.beat = this.elapsed; }
     if (!host || !ids(l).includes(host) || this.elapsed - this.beat > this.m('answer')) this.giveUp(l);
@@ -215,6 +221,7 @@ export class Meet extends Lobby {
   giveUp(l) { this.skip.add(l.LobbyId); this.leave(); }
   begin(cfg) { this.state = 'paired'; this.out = {}; this.on.found({ ...cfg, ice: [...this.conf.ice, ...this.env.relay()], limit: this.conf.link_limit * 1000 }); }
   beginMatch(seat, seed, seats, cards) {
+    if (this.rules !== this.env.rules() && this.off.join() === this.env.disabled().join()) return this.stop(this.run, '英雄數值剛剛調整，請重新配對。');
     if (this.off.join() !== this.env.disabled().join() || !this.kind().random && cards.some(c => this.off.includes(c.hero))) return this.stop(this.run, '英雄維護設定已更新，請重新配對。');
     this.seats = seats; this.begin({ disabled_heroes: this.off, seat, seed, cards, ids: seats, mode: this.m('match'), party: this.all() });
   }
@@ -247,26 +254,27 @@ export class Meet extends Lobby {
 
 /** Offers the free places of a running match to people who search with "fill". Runs where the host of the match is; the match page says how many places a bot holds and who must not come back. */
 export class Places extends Lobby {
-  constructor(env, asked) { super(env); this.asked = asked; this.n = 0; this.ban = []; this.in = new Map(); this.out = {}; this.busy = false; }
-  offer(n, ban) { this.n = n; this.ban = ban; if (n > 0 && !this.busy) this.loop(this.run); }
+  constructor(env, asked) { super(env); this.asked = asked; this.n = 0; this.ban = []; this.mix = 0; this.in = new Map(); this.out = {}; this.busy = false; }
+  offer(n, ban, who = 0) { this.n = n; this.ban = ban; this.mix = who; if (!this.busy) this.rules = this.env.rules(); if (n > 0 && !this.busy) this.loop(this.run); }
   close() { this.run++; this.n = 0; this.busy = false; this.in.clear(); this.out = {}; const id = this.lobby; this.lobby = ''; if (id) this.call('LeaveLobby', { LobbyId: id, MemberEntity: this.me }); }
   answer(id, note) { const s = this.in.get(id); if (!s) return; const v = JSON.stringify({ id, n: note }); if (v.length <= NOTE) this.out[s.k] = v; }
   free() { return Math.max(0, Math.min(this.n - this.in.size, 3 - this.in.size)); }
-  tags() { return { string_key1: 'fill', string_key2: this.env.rules(), string_key3: '-', number_key1: '' + Math.floor(this.now()), number_key2: '' + this.free() }; }
+  tags() { return { string_key1: 'fill', string_key2: this.rules, string_key3: '-', number_key1: '' + Math.floor(this.now()), number_key2: '' + this.free(), number_key6: '' + this.mix }; }
+  get state_() { return this.free() + ':' + this.mix; }
   async loop(run) {
-    this.busy = true; const F = this.conf.modes.fill, wait = this.env.wait; let beat = -1000, shown = -1;
+    this.busy = true; const F = this.conf.modes.fill, wait = this.env.wait; let beat = -1000, shown = '';
     while (!await this.enter()) { if (!this.alive(run)) return; await wait(10); if (!this.alive(run)) return; }
     while (this.alive(run) && (this.n > 0 || this.in.size)) {
       if (!this.lobby) {
         this.in.clear(); this.out = {}; const made = await this.create(10, this.tags(), {});
         if (!this.alive(run)) { if (made) this.call('LeaveLobby', { LobbyId: made, MemberEntity: this.me }); return; }
-        this.lobby = made; shown = this.free(); beat = this.elapsed; if (!made) { await wait(10); continue; }
+        this.lobby = made; shown = this.state_; beat = this.elapsed; if (!made) { await wait(10); continue; }
       }
       let l = await this.look(); if (!this.alive(run)) return;
       if (!l) { await wait(5); if (!this.alive(run)) return; l = await this.look(); if (!this.alive(run)) return; if (!l) { this.lobby = ''; continue; } }
       await this.attend(run, l); if (!this.alive(run)) return;
-      if (Object.keys(this.out).length || shown !== this.free() || this.elapsed - beat > F.heartbeat) {
-        const d = { ...this.out }; shown = this.free(); beat = this.elapsed;
+      if (Object.keys(this.out).length || shown !== this.state_ || this.elapsed - beat > F.heartbeat) {
+        const d = { ...this.out }; shown = this.state_; beat = this.elapsed;
         const r = await this.call('UpdateLobby', { LobbyId: this.lobby, SearchData: this.tags(), LobbyData: Object.fromEntries(Object.entries(d).filter(e => e[1] !== null)), LobbyDataToDelete: Object.keys(d).filter(k => d[k] === null) }); if (!this.alive(run)) return;
         if (r.data) for (const k in d) if (this.out[k] === d[k]) delete this.out[k];
       }
@@ -283,7 +291,7 @@ export class Places extends Lobby {
     }
     for (const id of here) {
       if (id === this.me.Id) continue;
-      if (this.ban.includes(id)) { await this.remove(id); if (!this.alive(run)) return; continue; }
+      if (this.ban.includes(id) || !this.in.has(id) && clash(this.mix, mix([this.env.trim(read(member(l, id), 'card'))]))) { await this.remove(id); if (!this.alive(run)) return; continue; }
       if (!this.in.has(id)) { if (this.free() < 1) continue; const used = [...this.in.values()].map(v => v.k), k = ['a0', 'a1', 'a2'].find(k => !used.includes(k)); this.in.set(id, { k, t: this.elapsed, asked: false }); this.out[k] = JSON.stringify({ id }); }
       const s = this.in.get(id), note = read(member(l, id), 'n'); if (Object.keys(note).length && !s.asked) { s.asked = true; this.asked(id, this.env.trim(read(member(l, id), 'card')), note); }
     }
