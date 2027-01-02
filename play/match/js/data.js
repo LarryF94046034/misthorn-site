@@ -153,8 +153,11 @@ export const SOLID_KINDS=new Set(['tower','core']);
 // Large objects for the open plots on the map (plot names: W1 W2 S1 S2 E1 E2 N1 N2, radius 12 m for ..1 and 9 m for ..2).
 // {plot:'W1',model:'arch',scale:2,rot:0,r:3}  model: file name in assets/ without .glb, r: radius that blocks movement
 export const LANDMARKS=[];
-// Tower strength by tier (outer, inner, base)
-export const TOWERS=[{hp:2900,atk:145},{hp:3500,atk:165},{hp:4000,atk:185}];
+// The towers of a lane, from the outer one to the one in front of the core. hp: for 5V5, every mode has its own share of it (build in modes.js) · mob: damage to everything but heroes
+// heat, top: how much more each further hit on the same hero does, and the most it can come to · gold: for everyone of the team that brings it down · xp: shared by that team
+const tower=(hp,atk)=>({hp,atk,arm:38,mr:38,as:.85,range:8.2,mob:1.5,heat:.35,top:2.5,gold:140,xp:120});
+export const TOWERS=[tower(2900,145),tower(3500,165),tower(4000,185)];
+export const CORE={hp:5600,atk:190,arm:40,mr:40,as:.8,range:8.6,mob:1.5};
 // Solo challenge (one hero against three bots): strength of the lone hero, by difficulty
 export const SOLO=[{hp:1.7,atk:1.35,wave:1.3},{hp:1.7,atk:1.35,wave:1.3},{hp:1.7,atk:1.35,wave:1.3}];
 for(const h of Object.values(HEROES)){const [a,l]=MAGIC_DEF[h.role];h.mr??=a;h.mrL??=l;if(h.role===MANA.role){h.mp??=MANA.pool[0];h.mpL??=MANA.pool[1];h.mpr??=MANA.back[0];h.mprL??=MANA.back[1]}}

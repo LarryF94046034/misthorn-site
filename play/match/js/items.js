@@ -4,9 +4,9 @@
 // mp mana, mpr mana per second (flat). only: the one role that can buy it, for items about mana
 // wound: healing taken from enemies this item's owner damages · barb: the same for whoever hits the owner with a basic attack
 // The sentences are templates (say.js): every number in them comes from the tables, because all of them can be changed from afar (tune.js). A test looks for digits that are written out.
-import { WOUND, HEROES, MANA, MONS } from './data.js';
+import { WOUND, HEROES, MANA, MONS,TOWERS } from './data.js';
 import { say } from './say.js';
-export const GOLD={start:350,tick:2.3,last:42,share:.45,mon:MONS.camp.gold,boss:MONS.boss.gold,tower:140,kill:210,streak:35,assist:95,shutdown:60};
+export const GOLD={start:350,tick:2.3,last:42,share:.45,mon:MONS.camp.gold,boss:MONS.boss.gold,tower:TOWERS[0].gold,kill:210,streak:35,assist:95,shutdown:60};
 export const CAP={cdr:.35,pen:.5,mpen:.5,ls:.4,ms:.35,as:1.2,crit:.7,critd:.8,sp:.3};
 export const BAG=6;
 /** Places in the order of purchase. More than the bag holds: what comes after a full bag is bought once the player has sold something. */

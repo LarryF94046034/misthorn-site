@@ -1,7 +1,7 @@
 // Deterministic fixed-step MOBA simulation. No DOM, no three.js: runs in the browser or in Node.
 import { fend } from './flock.js';
 import { dsin, dcos, datan2 } from './dmath.js';
-import { HEROES, SPELLS, COMMON, SLOT, SLOTS, TICK, AI_SPELL, SOLO, TOWERS, LANDMARKS, NEUTRAL, SIGHT, UNLOCK, WOUND, BLESS, MONS, MANA, manaCost } from './data.js';
+import { HEROES, SPELLS, COMMON, SLOT, SLOTS, TICK, AI_SPELL, SOLO, TOWERS, CORE, LANDMARKS, NEUTRAL, SIGHT, UNLOCK, WOUND, BLESS, MONS, MANA, manaCost } from './data.js';
 import { think, plan, lead } from './ai.js';
 import { KITS } from './kits.js';
 import { ITEMS, FX, GOLD, BAG, ROUTE, DUTY, price, nextBuy, sumStats, canUse, tuned, pageOf, clash, hunter, counter } from './items.js';
@@ -19,6 +19,8 @@ import { itemHit, itemStrike, itemBlow, itemLeap, itemHeld, itemSecond, rescue, 
 const SWING=.2; // share of 魔能 that goes into the basic attack of a hero with magic attacks
 const HOME=.45; // speed bonus when leaving the spawn: the walk to the front is long on this map
 const KEY={[SLOT.S1]:'s1',[SLOT.ULT]:'s2',[SLOT.S3]:'s3'}; // table entry of each signature skill slot
+/** What a building brings along from its table (data.js). */
+const strength=(b,M)=>({hp:b.hp*M.build,atk:b.atk,arm:b.arm,mr:b.mr,as:b.as,range:b.range});
 const KIND=[null,u=>u.kind==='tower'||u.kind==='core',u=>u.kind==='hero']; // what a player can tell the basic attack to go for
 const hyp=(x,z)=>Math.sqrt(x*x+z*z), clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const GIFTS=['blue','red'];
@@ -28,8 +30,8 @@ export class Sim{
     this.solo=solo?(boost||SOLO[diff]):null;this.skill=this.teams.map(t=>t?diff:allyDiff); // skill: bot level per team
     this.map=map;this.walk=walk;this.t=0;this.s=seed>>>0||1;this.units=[];this.proj=[];this.zones=[];this.marks=[];this.fences=[];this.arenas=[];this.grips=[];this.mir=null;this.q=[];this.ev=[];this.id=1;this.over=null;this.score=all(0);this.towersLost=all(0);this.diff=diff;this.wave=0;this.nextWave=6;this.buff=all(0);this.calm=all(false);this.call=all(null);initRides(this,fleet); // calm: sides whose bots leave the vehicles to the players; call: what a player asked the bots of the side to do, see talk.js
     const c=map.cell;this.gx=Math.floor((map.nx-1)*c)+1;this.gz=Math.floor((map.nz-1)*c)+1;
-    for(const [x,z,t] of map.cores)this.add({kind:'core',team:t,x,z,r:3.1,hp:5600*M.build,atk:190,arm:40,as:.8,range:8.6});
-    for(const [x,z,t,lane,tier] of map.towers)this.add({kind:'tower',team:t,x,z,r:1.35,...TOWERS[tier],hp:TOWERS[tier].hp*M.build,arm:38,as:.85,range:8.2,lane,tier});
+    for(const [x,z,t] of map.cores)this.add({kind:'core',team:t,x,z,r:3.1,...strength(CORE,M)});
+    for(const [x,z,t,lane,tier] of map.towers)this.add({kind:'tower',team:t,x,z,r:1.35,...strength(TOWERS[tier],M),lane,tier});
     this.lanes=map.lanes;this.heroes=[];this.size=Math.max(...picks.map(l=>l.length));this.plans=this.teams.map(()=>({at:0}));
     // fwd: unit vector from a base towards the enemy (with three teams: towards the middle), used for formations and for telling the two halves of the map apart
     this.fwd=this.teams.map(t=>{const a=map.spawns[t],b=N===2?map.spawns[1-t]:[0,0],d=hyp(b[0]-a[0],b[1]-a[1]);return[(b[0]-a[0])/d,(b[1]-a[1])/d]});
@@ -129,7 +131,7 @@ export class Sim{
   /** Off the ground for d seconds: `ground` skills miss, `air` skills hit. Large and fixed units stay where they are. */
   lift(u,d){u=this.meant(u);if(!u.dead&&u.ms&&!u.boss)u.air=Math.max(u.air,this.t+d)}
   // brake: a hero slows itself down for a stance; unlike a slow it can be neither shortened nor cleansed
-  speed(u){return u.ms*(1+u.msK)*(1-u.brake)*(u.ride?1+RIDES[u.ride.k].ms:1)*(1+(u.hasteT>0?u.haste:0))*(1-(u.slowT>0?Math.min(1,u.slow):0))*(u.horn?1-this.mode.horn.slow:1)}
+  speed(u){return u.ms*(1+u.msK)*(1-u.brake)*(u.ride?1+RIDES[u.ride.k].ms:1)*(1+(u.hasteT>0?u.haste:0))*(1-(u.slowT>0?Math.min(1,u.slow):0))*(u.horn?1-this.mode.horn.slow:1)*(u.kind==='hero'?this.mode.pace:1)}
   // Lane progress in waypoints counted from team t's own base: its leading minion, and its most forward standing tower.
   front(t,l){const L=this.lanes[l].length-1;let b=-1;for(const m of this.units)if(m.kind==='minion'&&m.team===t&&m.lane===l&&!m.dead){const k=(t?L-m.wp:m.wp)-1;if(k>b)b=k}return b}
   post(t,l){const c=this.posts||={},n=this.alive(t,l),k=t+'_'+l+'_'+n;if(k in c)return c[k];const P=this.lanes[l],L=P.length-1,w=this.solid.find(u=>u.kind==='tower'&&u.team===t&&u.lane===l&&u.tier===3-n)||{x:P[t?L:0][0],z:P[t?L:0][1]};let b=0,bd=1e9;P.forEach((p,i)=>{const d=hyp(p[0]-w.x,p[1]-w.z);if(d<bd){bd=d;b=i}});return c[k]=t?L-b:b}
@@ -159,7 +161,7 @@ export class Sim{
   xp(u,a){if(u.lvl>=10)return;u.xp+=a;while(u.lvl<10&&u.xp>=this.need(u.lvl)){u.xp-=this.need(u.lvl);u.lvl++;const d=HEROES[u.hero],B=u.solo?this.solo:{hp:1,atk:1};const b=u.base;b.hp+=d.hpL*B.hp;b.atk+=d.atkL*B.atk;b.ap+=(B.atk-1)*d.atkL*.6;b.arm+=d.armL;b.mr+=d.mrL;if(b.mp){b.mp+=d.mpL;b.mpr+=d.mprL}b.as*=1.025;this.recalc(u);u.hp=Math.min(u.maxhp,u.hp+u.maxhp*.08);this.emit('level',{id:u.id,lvl:u.lvl})}}
   need(l){return 60+l*42}
   die(t,by){if(t.altar){breakFog(this,t,by);return}t.hp=0;t.dead=true;t.ride=t.held=t.flurry=t.perch=t.nap=t.fly=t.surf=t.cocoon=t.flock=null;t.safe=0;t.off=0;t.weave=null;t.charge=null;t.air=0;t.deadAt=this.t;t.lives=(t.lives||0)+1;t.push=null;t.stun=t.root=t.mute=t.blind=t.slowT=t.hasteT=t.resist=t.woundT=0;t.shield=0;t.act=0;if(t.horn)dropHorn(this,t);this.emit('die',{id:t.id,by:by?.id,kind:t.kind,x:t.x,z:t.z});
-    const T=by?.team??(this.teams.length===2?1-t.team:-1),M=this.mode,val=t.kind==='hero'?70+t.lvl*14:t.boss?MONS.boss.xp:t.gift?BLESS.xp:t.kind==='mon'?MONS.camp.xp:t.kind==='minion'?(t.rng?17:21):t.kind==='tower'?120:0;
+    const T=by?.team??(this.teams.length===2?1-t.team:-1),M=this.mode,val=t.kind==='hero'?70+t.lvl*14:t.boss?MONS.boss.xp:t.gift?BLESS.xp:t.kind==='mon'?MONS.camp.xp:t.kind==='minion'?(t.rng?17:21):t.kind==='tower'?TOWERS[t.tier].xp:0;
     const sh=this.heroes.filter(h=>h.team===T&&!h.dead&&(h===by||t.kind==='tower'||t.boss||hyp(h.x-t.x,h.z-t.z)<13));for(const h of sh)this.xp(h,M.xp*val*(sh.length===1?1:sh.length===2?.72:sh.length===3?.6:.5));
     this.bounty(t,by,T,sh);if(by?.kind==='hero'&&(t.kind==='minion'||t.kind==='mon'||t.boss))KITS[by.hero].slay?.(this,by,t);
     if(t.kind==='hero'){for(const h of this.heroes)if(h.team!==t.team&&!h.dead)KITS[h.hero]?.fallen?.(this,h,t);const left=GIFTS.filter(k=>this.blessed(t,k)).map(k=>[k,t.bf[k].t-this.t]);t.hide=0;t.bf={};this.recalc(t);t.d++;t.streak=0;t.resp=this.t+(M.resp[0]+t.lvl*M.resp[1]+Math.max(0,this.t-M.late)/40)*(t.solo?.6:1);const L=Object.entries(t.dmgBy).filter(([,x])=>this.t-x<9).sort((a,b)=>b[1]-a[1]).map(([i])=>this.heroes.find(h=>h.id==i)).filter(Boolean);let K=by?.kind==='hero'?by:L[0];
@@ -179,7 +181,7 @@ export class Sim{
       for(const h of sh)this.earn(h,h===hero?v*cut:h===pal?v:v*G.share/Math.max(1,sh.length-(hero?1:0)),h===hero||h===pal?t:null);if(hero)KITS[hero.hero]?.farm?.(this,hero)}
     else if(t.boss)for(const h of this.heroes){if(h.team===T)this.earn(h,MONS.boss.gold,h)}
     else if(t.kind==='mon'){if(hero){const I=hero.it.hunt;this.earn(hero,(t.gift?BLESS.gold:MONS.camp.gold)+(I?I.gold:0),t);if(I){this.heal(hero,hero,hero.maxhp*I.heal);hero.hunted=(hero.hunted||0)+1;if(hero.it.fx.grow)this.recalc(hero)}KITS[hero.hero]?.farm?.(this,hero)}}
-    else if(t.kind==='tower')for(const h of this.heroes){if(h.team===T)this.earn(h,G.tower,h)}
+    else if(t.kind==='tower')for(const h of this.heroes){if(h.team===T)this.earn(h,TOWERS[t.tier].gold,h)}
     else if(t.kind==='hero'){const L=this.heroes.filter(h=>h.team!==t.team&&this.t-(t.dmgBy[h.id]??-99)<9),K=hero||L[0];if(K&&K.team!==t.team)this.earn(K,G.kill+Math.min(5,t.streak)*G.shutdown,t);for(const h of L)if(h!==K)this.earn(h,G.assist,t)}}
   // ---------------- casting
   face(u,x,z){if(hyp(x-u.x,z-u.z)>.05)u.dir=datan2(x-u.x,z-u.z)}
@@ -214,7 +216,7 @@ export class Sim{
   /** only: 1 buildings, 2 heroes, 0 everything */
   pick(u,rng=u.range,heroFirst=true,only=0){let b=null,bs=1e9;for(const e of this.units){if((only&&!KIND[only](e))||!this.foe(u,e))continue;const d=hyp(e.x-u.x,e.z-u.z)-e.r;if(d>rng||!this.visible(e,u.team))continue;let s=d;if(e.kind==='hero')s=heroFirst?-20+d*.5+e.hp/e.maxhp*6:d;else if(e.kind==='minion')s=d+e.hp/e.maxhp*2;else if(e.kind==='turret')s=d+1;else if(e.kind==='mon')s=d+4;else s=d+3;if(s<bs){bs=s;b=e}}return b}
   attack(u,t){if(u.cd>0||u.act>0||u.stun>0||u.mute>0||u.charge||u.fly||!this.canHit(u,t))return false;this.face(u,t.x,t.z);if(u.gun){gunfire(this,u,t);return true}const hero=u.kind==='hero',w=hero?HEROES[u.hero].wind/Math.max(1,u.as):u.kind==='minion'?.28:u.kind==='mon'?.42:.0,rate=u.as*(hero&&u.hasteT>0?1.1:1);u.cd=1/rate;u.act=hero?w+.06:w+.05;u.recall=0;u.combo=(u.combo||0)+1;if(hero){u.seen=this.t;u.hide=0}this.emit('atk',{id:u.id,to:t.id,n:u.combo,spd:Math.max(1,u.as)});
-    const go=()=>{if(t.dead)return;const crit=hero&&(u.combo%4===0||u.it.crit>0&&this.rnd()<u.it.crit);let d=u.atk*(crit?1.5+u.it.critd:1);if(hero){d*=KITS[u.hero].first?.(this,u,t)||1;if(u.echo>this.t){u.echo=0;d*=1+(u.it.fx.echo||0)}d*=itemBlow(this,u,t);const P=u.it.fx.pounce;if(P&&t.kind==='hero'&&!(u.pounceT>this.t)){u.pounceT=this.t+FX.pounce.cd;d*=1+P;this.cc(t,'slow',FX.pounce.t,FX.pounce.slow)}}if(u.kind==='tower'&&t.kind==='hero'){u.heat=t===u.heatT?Math.min(2.5,(u.heat||1)+.35):1;u.heatT=t;d*=u.heat}else if(u.kind==='tower'||u.kind==='core')d*=1.5;
+    const go=()=>{if(t.dead)return;const crit=hero&&(u.combo%4===0||u.it.crit>0&&this.rnd()<u.it.crit);let d=u.atk*(crit?1.5+u.it.critd:1);if(hero){d*=KITS[u.hero].first?.(this,u,t)||1;if(u.echo>this.t){u.echo=0;d*=1+(u.it.fx.echo||0)}d*=itemBlow(this,u,t);const P=u.it.fx.pounce;if(P&&t.kind==='hero'&&!(u.pounceT>this.t)){u.pounceT=this.t+FX.pounce.cd;d*=1+P;this.cc(t,'slow',FX.pounce.t,FX.pounce.slow)}}if(u.kind==='tower'&&t.kind==='hero'){const w=TOWERS[u.tier];u.heat=t===u.heatT?Math.min(w.top,(u.heat||1)+w.heat):1;u.heatT=t;d*=u.heat}else if(u.kind==='tower')d*=TOWERS[u.tier].mob;else if(u.kind==='core')d*=CORE.mob;
       if(u.range>4){const sp={tower:19,core:19,minion:13,turret:26,hero:{deer:30,owl:18,rabbit:17,badger:27,crane:18,raven:17,frog:16,hedgehog:32,squirrel:24}[u.hero]||HEROES[u.hero]?.shot}[u.kind]||16;this.shoot({k:u.kind==='hero'?'a_'+u.hero:u.kind==='minion'?'a_min':u.kind==='turret'?'a_turret':'a_tower',u,x:u.x+dsin(u.dir)*.7,z:u.z+dcos(u.dir)*.7,home:t,sp,life:3,one:true,end:()=>{const a=this.hurt(u,t,d,{crit});if(hero)this.landed(u,t,a,crit)}})}
       else if(hyp(t.x-u.x,t.z-u.z)<u.range+t.r+1.2){const a=this.hurt(u,t,d,{crit});if(hero)this.landed(u,t,a,crit);const cl=KITS[u.hero]?.cleave;if(cl)for(const e of this.foes(u,t.x,t.z,1.8))if(e!==t)this.hurt(u,e,d*cl)}};
     if(w)this.at(w,go,u);else go();return true}

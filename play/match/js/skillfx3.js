@@ -1,10 +1,9 @@
 // Plays the picture recipes of fxdata3.js in the match. New skills only add rows there; this file knows the few words the rows are written in.
-import { MODEL } from './fxmodels.js';
 import * as THREE from 'three';
 import { W } from './world.js';
 import { emit, decal, slash, pillar, flash, mover, rr } from './vfx.js';
 import { extendFX, extendZones, SWING, HITC } from './skillfx2.js';
-import { FXR, FXZ, FXP, FXA, FXH } from './fxdata.js';
+import { FXR, FXZ, FXP, FXA, FXH, MODEL } from './fxdata.js';
 import { trunk } from './trunk.js';
 import { pincer } from './pincer.js';
 import { jelly } from './glowjelly.js';
@@ -39,7 +38,9 @@ const PROP={ // standing props, one draw call each
 /** Parts listed in fxmodels.js become props of the same kind. */
 const PART={ball:r=>new THREE.SphereGeometry(r,10,7),cone:(r,h,n)=>new THREE.ConeGeometry(r,h,n),rod:(r,h,n)=>new THREE.CylinderGeometry(r,r,h,n),box:(w,h,d)=>new THREE.BoxGeometry(w,h,d),ring:(r,t)=>new THREE.TorusGeometry(r,t,6,16).rotateX(Math.PI/2)};
 for(const k in MODEL)PROP[k]=()=>join(MODEL[k].map(([s,z,c,p=[0,0,0],q=[0,0,0],f=[1,1,1]])=>[PART[s](...z).scale(...f).rotateX(q[0]).rotateY(q[1]).rotateZ(q[2]).translate(...p),c]));
-const prop=k=>{const g=GEO[k]||=PROP[k](),m=MAT.lit||=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.75,flatShading:true}),o=new THREE.Mesh(g,m);o.castShadow=true;return o};
+/** glow: how much of its own colour a prop gives off, so that it can be seen at night and in the fog. */
+const lit=glow=>MAT['lit'+glow]||=(()=>{const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.75,flatShading:true});if(glow){m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*${glow.toFixed(2)};`)};m.customProgramCacheKey=()=>'lit'+glow}return m})();
+const prop=(k,glow=0)=>{const g=GEO[k]||=PROP[k](),m=lit(glow),o=new THREE.Mesh(g,m);o.castShadow=true;return o};
 function thing(spec){const [s,c,k,r,l]=spec.split('|');if(s==='none')return EMPTY();if(PROP[s])return prop(s);if(s==='bubble'){const b=new THREE.Mesh(GEO[spec]||=new THREE.IcosahedronGeometry(+r,3),AQUA.bub);b.frustumCulled=false;return b}const g=GEO[spec]||=SHAPE[s](+r,+l),m=MAT[spec]||=+k?new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(+k)}):new THREE.MeshStandardMaterial({color:c,roughness:.4,metalness:.35,emissive:c,emissiveIntensity:.18});const o=new THREE.Mesh(g,m);o.frustumCulled=false;return o}
 // ---- the words. E = {x,z,x2,z2,nx,nz,r,d,pts,foe}, v = the view of the hero the event belongs to
 function place(o,E,v){const h=v?.actor?.root.position;let x=E.x,z=E.z,y;if(o.w==='h'&&h){x=h.x;z=h.z;y=h.y}else if(o.w==='q'){x=E.x2;z=E.z2}else if(o.w==='c'){const a=Math.atan2(E.nx||0,E.nz||0)+rr(-o.arc,o.arc),q=(o.R??1)*(E.r||1);return[x+Math.sin(a)*q,y??H(x,z),z+Math.cos(a)*q]}
@@ -60,9 +61,10 @@ const OP={
  // two rows of teeth closing on each other
  bite(o,E,v){const [x,y,z]=place(o,E,v),yaw=Math.atan2(E.nx||0,E.nz||0);for(const s of[-1,1]){slash({x,y:y+1,z,r:o.r,r0:o.r*.5,ang:2.6,c:o.c,c2:o.c2,dur:o.dur,yaw,roll:s*1.1,tilt:s*.5,d:s});slash({x,y:y+1,z,r:o.r*.85,r0:o.r*.6,ang:2,c:'#ffffff',c2:o.c2,dur:o.dur*.8,yaw:yaw+s*.4,roll:s*.7,tilt:s*.8,d:-s})}},
  pillar(o,E,v){const [x,,z]=place(o,E,v);pillar({x,z,r:size(o,E),h:o.h,c:tint(o,E),dur:span(o,E,.8),follow:o.F?v?.actor:null})},
- // props around a point that grow, stand and sink again
- stand(o,E,v){let D=span(o,E,1);const [X,,Z]=place(o,E,v),n=o.n,sk=o.sink||.25,R=size(o,E),off=Math.random()*TAU;for(let i=0;i<n;i++){const j=o.jit||0,a=off+i/n*TAU+j*rr(-.4,.4),q=n===1?0:R*(1-j*Math.random()*.9),s=o.size*rr(.8,1.15),m=prop(o.p),w=rr(0,.12),life=v?.u?.lives||0;
-   mover({m,f:o_=>{if(E.P?.done&&D>o_.t+sk)D=o_.t+sk;const t=o_.t-w,k=t<=0?0:t<.12?t/.12:Math.min(1,Math.max(0,(D-t)/sk)),b=a+(o.turn||0)*o_.t,p=o.F&&v?.actor?v.actor.root.position:null;if(o.F&&(v?.u?.dead||(v?.u?.lives||0)!==life))return false;const x=(p?p.x:X)+Math.cos(b)*q,z=(p?p.z:Z)+Math.sin(b)*q;m.visible=k>0&&(!p||v.actor.root.visible);m.position.set(x,(p?p.y:H(x,z))+(o.y||-.05),z);m.rotation.set((o.lean||0)*Math.sin(b),o.turn?Math.PI/2-b:a*3,-(o.lean||0)*Math.cos(b));m.scale.set(s*Math.max(.01,k),s*Math.max(.01,k),s*Math.max(.01,k));return t<D}})}},
+ // props around a point that grow, stand and sink again. up: how far they climb meanwhile, bob: how far they float up and down, spin: turning on the spot, g: glow,
+ // roll: set upright, pitch: tipped towards the camera, yaw: where they look, from facing outwards (-1.57 = along their way when they circle)
+ stand(o,E,v){let D=span(o,E,1);const [X,,Z]=place(o,E,v),n=o.n,sk=o.sink||.25,R=size(o,E),off=Math.random()*TAU;for(let i=0;i<n;i++){const j=o.jit||0,a=off+i/n*TAU+j*rr(-.4,.4),q=n===1?0:R*(1-j*Math.random()*.9),s=o.size*rr(.8,1.15),m=prop(o.p,o.g),w=rr(0,.12),life=v?.u?.lives||0;
+   mover({m,f:o_=>{if(E.P?.done&&D>o_.t+sk)D=o_.t+sk;const t=o_.t-w,k=t<=0?0:t<.12?t/.12:Math.min(1,Math.max(0,(D-t)/sk)),b=a+(o.turn||0)*o_.t,p=o.F&&v?.actor?v.actor.root.position:null;if(o.F&&(v?.u?.dead||(v?.u?.lives||0)!==life))return false;const x=(p?p.x:X)+Math.cos(b)*q,z=(p?p.z:Z)+Math.sin(b)*q;m.visible=k>0&&(!p||v.actor.root.visible);m.position.set(x,(p?p.y:H(x,z))+(o.y||-.05)+(o.up||0)*Math.max(0,t)/D+(o.bob||0)*Math.sin(o_.t*2.4+i*1.9),z);m.rotation.set((o.pitch||0)+(o.lean||0)*Math.sin(b),(n===1&&o.yaw!=null?0:o.turn?Math.PI/2-b:a*3)+(o.yaw||0)+(o.spin||0)*o_.t,(o.roll||0)-(o.lean||0)*Math.cos(b));m.scale.set(s*Math.max(.01,k),s*Math.max(.01,k),s*Math.max(.01,k));return t<D}})}},
  // something falling out of the sky onto the point
  drop(o,E){const m=prop(o.p),y=H(E.x,E.z);m.scale.setScalar(o.size||1);mover({m,f:q=>{const k=Math.min(1,q.t/o.dur);m.position.set(E.x+(1-k)*1.2,y+(1-k)*o.h,E.z-(1-k)*.8);m.rotation.set(q.t*14,q.t*9,0);emit({x:m.position.x,y:m.position.y,z:m.position.z,s:.3,s1:.05,v:0,life:.18,c:o.c||'#c0ffe8',glow:1.4});return k<1}})},
  // lightning: a jagged row of glowing dots, along the event's points or down from the sky
@@ -83,7 +85,7 @@ const OP={
  trunk(o,E,v,ctx,V){if(E.T)trunk(v,E.T,V,v?.actor?.look||0)},
  flash(o,E){flash(E.x,2,E.z,o.c,o.i,o.d||.35,11)},
  shake(o,E,v,ctx){ctx?.shake(o.k,E.x,E.z)}};
-function step(s,E,v,ctx,V){const [k,o]=s;if(o.wait){let done=false;mover({m:EMPTY(),f:q=>{if(q.t<o.wait)return true;if(!done){done=true;OP[k](o,E,v,ctx)}return false}})}else OP[k](o,E,v,ctx,V)}
+function step(s,E,v,ctx,V){const [k,o]=s;if(o.wait){let done=false;mover({m:EMPTY(),f:q=>{if(E.cut&&E.P.done)return false;if(q.t<o.wait)return true;if(!done){done=true;OP[k](o,E,v,ctx)}return false}})}else OP[k](o,E,v,ctx,V)}
 /** Plays a recipe by name. */
 export function show(name,E,v,ctx,V){const R=FXR[name];if(R)for(const s of R)step(s,E,v,ctx,V)}
 /** Hooks the third roster into the tables of the match. */

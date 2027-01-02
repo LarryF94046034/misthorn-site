@@ -8,8 +8,13 @@ const ids = l => l.Members.map(m => m.MemberEntity.Id), member = (l, id) => l.Me
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const count = units => units.reduce((s, u) => s + u.n, 0);
 
+/** The card for the match itself: portrait and frame are only for the page on which people wait (lobby_api.gd, bare). */
+const bare = ({ face, frame, ...c }) => c;
 /** Who is among some people (lobby_api.gd, mix): 1 somebody on a computer, 2 somebody who wants to meet phones only. Those two do not mix. */
 const mix = cards => cards.reduce((s, c) => s | (c.dev === 'pc' ? 1 : 0) | (c.fl & 4 ? 2 : 0), 0), clash = (a, b) => !!(a & 1 && b & 2 || a & 2 && b & 1);
+
+/** Where on the globe this device is, roughly (lobby_api.gd, place and far): its time zone, and the hours to whoever opened a lobby. */
+const place = () => (Math.round(-new Date().getTimezoneOffset() / 60) % 24 + 24) % 24, far = q => { const z = q.SearchData?.number_key7; if (z == null) return 0; const d = Math.abs((parseInt(z) % 24 + 24) % 24 - place()); return Math.min(d, 24 - d); };
 
 /** What both kinds of lobby have in common. env: {conf: data/duel.json, modes, rules(), login() -> {key, entity}, post(path, body, key) -> {data} or {error}, trim(card), blocked(id), disabled(), relay() -> ice servers, wait(seconds)} */
 class Lobby {
@@ -100,11 +105,12 @@ export class Meet extends Lobby {
   }
   tell_state() {
     this.on.changed(this.mode === 'fill' ? this.lobby ? '找到空位，等待戰場回應' : '目前沒有空位，繼續等待' : this.apart && this.joined <= 1 ? '其他房間只收手機玩家，正在等其他人' : this.size === 2 ? this.joined < 2 ? '正在尋找對手' : '找到對手，等待回應'
+      : this.distant && this.joined <= 1 ? '附近沒有人在配對，正在找更遠的玩家'
       : this.crowded && this.joined <= 1 ? '其他房間的這位英雄已額滿，換英雄會更快' : `已加入 ${this.joined}／${this.size} 位玩家`);
   }
 
   // ---------- the lobby
-  tags() { return { string_key1: this.mode, string_key2: this.rules, string_key3: this.tagged[0] || '-', number_key1: '' + Math.floor(this.now()), number_key5: '0', number_key3: '' + this.tagged[1], number_key4: '' + this.tagged[2], number_key6: '' + this.tagged[3] }; }
+  tags() { return { string_key1: this.mode, string_key2: this.rules, string_key3: this.tagged[0] || '-', number_key1: '' + Math.floor(this.now()), number_key5: '0', number_key3: '' + this.tagged[1], number_key4: '' + this.tagged[2], number_key6: '' + this.tagged[3], number_key7: '' + place() }; }
   data() { return { card: JSON.stringify(this.card) }; }
   async open() {
     this.seen.clear(); this.late.clear(); this.tagged = this.roomFor([this.mine()]);
@@ -114,16 +120,17 @@ export class Meet extends Lobby {
     let where = `string_key1 eq '${this.mode}' and string_key2 eq '${this.rules}' and number_key1 ge ${Math.floor(this.now() - this.conf.fresh)} and lobby/membershipLock eq 'Unlocked' and lobby/memberCountRemaining gt 0`;
     if (this.mode === 'fill') where += ' and number_key2 gt 0'; else if (this.all()) where += ' and number_key4 ge 1';
     const r = await this.call('FindLobbies', { Filter: where, Pagination: { PageSizeRequested: 20 } }); if (!r.data) return null;
-    const there = q => Math.max(q.CurrentPlayers || 1, +(q.SearchData?.number_key3 || 0)), out = [], own = mix([this.card]); this.crowded = this.apart = false;
+    const there = q => Math.max(q.CurrentPlayers || 1, +(q.SearchData?.number_key3 || 0)), out = [], own = mix([this.card]), reach = this.conf.near.reduce((n, [s, h]) => this.elapsed >= s ? h : n, 0); this.crowded = this.apart = this.distant = false;
     for (const q of r.data.Lobbies || []) {
       if (q.LobbyId === this.lobby || this.skip.has(q.LobbyId) || !q.Owner || q.Owner.Id === this.me.Id || this.env.blocked(q.Owner.Id)) continue;
       if (clash(own, +(q.SearchData?.number_key6 || 0))) { this.apart = true; continue; }
       if (this.picky() && (q.SearchData?.string_key3 || '').split(',').includes(this.card.hero)) { this.crowded = true; continue; }
+      if (far(q) > reach) { this.distant = true; continue; }
       // whoever waits with fewer people moves to the others; among equals only the one with the larger number, or they would swap places for ever
       const n = there(q); if (this.lobby && (n < this.joined || n === this.joined && q.LobbyId > this.lobby)) continue;
       q.there = n; out.push(q);
     }
-    shuffle(out); if (this.mode !== 'fill') out.sort((a, b) => b.there - a.there); return out.slice(0, 3);
+    shuffle(out); if (this.mode !== 'fill') out.sort((a, b) => b.there - a.there || far(a) - far(b)); return out.slice(0, 3);
   }
   forget() { this.lobby = ''; this.host = false; this.joined = 1; this.people = [this.card]; }
   leave() { const id = this.lobby; this.forget(); if (id) this.call('LeaveLobby', { LobbyId: id, MemberEntity: this.me }); }
@@ -189,17 +196,17 @@ export class Meet extends Lobby {
   /** The host closes the door and names everybody's card, then seed and seats; that is the sign for the guests. */
   async beginAsHost(run, l) {
     const seats = this.seatOrder(this.units(l)); if (seats.length !== this.size) return false;
-    const d = {}, cards = seats.map((i, n) => { d['c' + n] = JSON.stringify(i === this.me.Id ? this.card : this.env.trim(read(member(l, i), 'card'))); return read(d, 'c' + n); }), seed = Math.random() * 0x40000000 | 0;
+    const d = {}, cards = seats.map((i, n) => { d['c' + n] = JSON.stringify(bare(i === this.me.Id ? this.card : this.env.trim(read(member(l, i), 'card')))); return read(d, 'c' + n); }), seed = Math.random() * 0x40000000 | 0;
     let r = await this.call('UpdateLobby', { LobbyId: this.lobby, MemberEntity: this.me, MemberData: d }); if (!this.alive(run)) return true;
     if (r.data) r = await this.call('UpdateLobby', { LobbyId: this.lobby, MembershipLock: 'Locked', LobbyData: { seed: '' + seed, seats: JSON.stringify(seats) } }); if (!this.alive(run)) return true;
-    if (!r.data) return false; this.beginMatch(0, seed, seats, cards); return true;
+    if (!r.data) return false; this.rings = this.ringsOf(l, seats); this.beginMatch(0, seed, seats, cards); return true;
   }
   async waitAsGuest(run, l) {
     const theirs = l.SearchData?.string_key2 || this.rules; if (theirs !== this.rules && (theirs + this.rules).includes('-live-')) { this.stop(run, '遊戲設定剛剛更新，請重新配對。'); return true; }
     const d = notes(l), host = l.Owner?.Id || '';
     if (d.seats !== undefined) {
       let seats; try { seats = JSON.parse(d.seats); } catch {}
-      if (Array.isArray(seats) && seats.length > 1 && seats.length <= this.size && seats[0] === host && seats.includes(this.me.Id)) { const hd = member(l, host); this.beginMatch(seats.indexOf(this.me.Id), parseInt(d.seed) || 0, seats, seats.map((_, i) => read(hd, 'c' + i))); return true; }
+      if (Array.isArray(seats) && seats.length > 1 && seats.length <= this.size && seats[0] === host && seats.includes(this.me.Id)) { const hd = member(l, host); this.rings = this.ringsOf(l, seats); this.beginMatch(seats.indexOf(this.me.Id), parseInt(d.seed) || 0, seats, seats.map((_, i) => read(hd, 'c' + i))); return true; }
       this.giveUp(l); return false;
     }
     this.see(l); this.joined = Math.max(l.Members.length, parseInt(l.SearchData?.number_key3) || 0);
@@ -220,10 +227,12 @@ export class Meet extends Lobby {
   place(l) { const d = notes(l); for (const k in d) if (k[0] === 'a') { const v = read(d, k); if (v.id === this.me.Id) return v; } return {}; }
   giveUp(l) { this.skip.add(l.LobbyId); this.leave(); }
   begin(cfg) { this.state = 'paired'; this.out = {}; this.on.found({ ...cfg, ice: [...this.conf.ice, ...this.env.relay()], limit: this.conf.link_limit * 1000 }); }
+  /** Frame around the portrait of every seat, only to be shown (duel.gd, _rings_of). */
+  ringsOf(l, seats) { return seats.map(i => (i === this.me.Id ? this.card : this.env.trim(read(member(l, i), 'card'))).frame || ''); }
   beginMatch(seat, seed, seats, cards) {
     if (this.rules !== this.env.rules() && this.off.join() === this.env.disabled().join()) return this.stop(this.run, '英雄數值剛剛調整，請重新配對。');
     if (this.off.join() !== this.env.disabled().join() || !this.kind().random && cards.some(c => this.off.includes(c.hero))) return this.stop(this.run, '英雄維護設定已更新，請重新配對。');
-    this.seats = seats; this.begin({ disabled_heroes: this.off, seat, seed, cards, ids: seats, mode: this.m('match'), party: this.all() });
+    this.seats = seats; this.begin({ disabled_heroes: this.off, seat, seed, cards, rings: this.rings, ids: seats, mode: this.m('match'), party: this.all() });
   }
 
   // ---------- notes
@@ -259,7 +268,7 @@ export class Places extends Lobby {
   close() { this.run++; this.n = 0; this.busy = false; this.in.clear(); this.out = {}; const id = this.lobby; this.lobby = ''; if (id) this.call('LeaveLobby', { LobbyId: id, MemberEntity: this.me }); }
   answer(id, note) { const s = this.in.get(id); if (!s) return; const v = JSON.stringify({ id, n: note }); if (v.length <= NOTE) this.out[s.k] = v; }
   free() { return Math.max(0, Math.min(this.n - this.in.size, 3 - this.in.size)); }
-  tags() { return { string_key1: 'fill', string_key2: this.rules, string_key3: '-', number_key1: '' + Math.floor(this.now()), number_key2: '' + this.free(), number_key6: '' + this.mix }; }
+  tags() { return { string_key1: 'fill', string_key2: this.rules, string_key3: '-', number_key1: '' + Math.floor(this.now()), number_key2: '' + this.free(), number_key6: '' + this.mix, number_key7: '' + place() }; }
   get state_() { return this.free() + ':' + this.mix; }
   async loop(run) {
     this.busy = true; const F = this.conf.modes.fill, wait = this.env.wait; let beat = -1000, shown = '';

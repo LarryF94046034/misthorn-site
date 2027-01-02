@@ -1,7 +1,7 @@
-// Changing the numbers of heroes, skills, monsters and equipment without a new version of the game (docs/LIVE_OPS.md).
+// Changing the numbers of heroes, skills, monsters, towers and equipment without a new version of the game (docs/LIVE_OPS.md).
 // The whole change is one line of text, "boss.hp=3200;fox.s1.v.d=70;item.emberclaw.cost=1900". Every device of a match has to use the same line, so the lobbies compare it (LiveOps.rules_key), and a page
 // applies it once, before the match is built. The tables of data.js and items.js are changed in place; the simulation and the texts read them from there.
-import { HEROES, ORDER, BLESS, MONS, WOUND } from './data.js';
+import { HEROES, ORDER, BLESS, MONS, WOUND, TOWERS, CORE } from './data.js';
 import { ITEMS, ITEM_IDS, FX, DUTY, retell } from './items.js';
 import { say, num, pct, FORM } from './say.js';
 export { say };
@@ -26,6 +26,9 @@ function limits(path, key, base, I) {
   if (part.length === 2 && HEROES[part[0]]) {
     if (key === 'range') return base > 4 ? [4.5, round(base * 1.6), false] : [round(base * .7), 4, false]; // beyond four metres a hero shoots instead of striking
     return key === 'ms' ? by(.7, 1.4) : key === 'as' ? by(.5, 2) : by(.3, 3);
+  }
+  if (part[0] === 'tower' || part[0] === 'core') { // beyond 12 metres a tower would shoot at heroes who cannot see it coming, below 4 it would have to strike
+    if (key === 'range') return by(.6, 1.4); if (key === 'top') return [1, round(base * 2), false]; if (key === 'as') return by(.5, 2); return key === 'atk' ? by(.3, 3) : by(.2, 4);
   }
   if (key === 'range' || key === 'r' && part[2] !== 'v') return by(.5, 2);
   if (CUTS.has(key) && base < 1 || path === 'blue.cd' || path.startsWith('red.slow.')) return [round(base * .2), Math.max(base, Math.min(.9, round(base * 3))), false];
@@ -57,7 +60,7 @@ export function fields() {
   table = new Map(); const put = (path, o, k, I) => { const base = o[k]; if (typeof base !== 'number' || !base) return; const key = isNaN(k) ? k : path.split('.').at(-2), [lo, hi, whole] = GEAR.test(path) ? gear(path, key, base) : limits(path, key, base, I); table.set(path, { o, k, base, lo, hi, whole }); };
   for (const h of ORDER) { const H = HEROES[h]; for (const k of STATS) put(`${h}.${k}`, H, k); for (const s of SKILLS) { const I = H[s]; if (!I) continue; for (const k of ['cd', 'range', 'r']) put(`${h}.${s}.${k}`, I, k, I); for (const k in I.v || {}) put(`${h}.${s}.v.${k}`, I.v, k, I); } }
   const deep = (path, o) => { for (const k in o) if (o[k] && typeof o[k] === 'object') deep(`${path}.${k}`, o[k]); else put(`${path}.${k}`, o, k); };
-  const { blue, red, ...both } = BLESS; for (const [k, o] of Object.entries({ camp: MONS.camp, boss: MONS.boss, bless: both, blue, red })) deep(k, o);
+  const { blue, red, ...both } = BLESS; for (const [k, o] of Object.entries({ camp: MONS.camp, boss: MONS.boss, bless: both, blue, red, tower: { 1: TOWERS[0], 2: TOWERS[1], 3: TOWERS[2] }, core: CORE })) deep(k, o);
   for (const id of ITEM_IDS) { const it = ITEMS[id], at = `item.${id}`; put(`${at}.cost`, it, 'cost'); deep(`${at}.st`, it.st); if (it.fx && it.fx.k !== 'soar') put(`${at}.v`, it.fx, 'v'); for (const k of ['wound', 'barb']) put(`${at}.${k}`, it, k); if (it.own) { put(`${at}.cd`, it.own, 'cd'); deep(`${at}.up`, it.own.up); } }
   deep('fx', FX); deep('duty', DUTY); put('wound.t', WOUND, 't');
   return table;

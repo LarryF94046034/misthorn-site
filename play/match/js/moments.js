@@ -7,7 +7,7 @@ const TEAM=3; // heroes a side must have before losing all of them is worth a wo
 const OTHERS=.3,LATE=1/60; // share of what the others did meanwhile · points per second of the match, so that of two equal clips the later one wins
 /** Points of an event and what it is called. Everything that happens in a clip adds up. Which clip is shown is decided by its class first (see rank): five, four, three defeats in a row, then fights and the beast, and last of all buildings by themselves, which every match has, so that there is always something to show. ace: a whole side of at least TEAM heroes is down. */
 const VALUE={
-  kill:(e,ace)=>e.own?null:[10*Math.min(5,e.multi)+(ace?25:0)+(e.first?6:0)+(e.streak>=3?Math.min(12,2*e.streak):0),ace&&e.multi<ROW?'團滅對手':['','擊倒','雙殺','三連擊破','四連擊破','五連擊破'][Math.min(5,e.multi)]],
+  kill:(e,ace)=>e.own?null:[10*Math.min(5,e.multi)+(ace?25:0)+(e.first?6:0)+(e.streak>=3?Math.min(12,2*e.streak):0),ace&&e.multi<ROW?'團滅對手':['','擊倒對手','雙殺','三連擊破','四連擊破','五連擊破'][Math.min(5,e.multi)]],
   tower:()=>[4,'摧毀防禦塔'],boss:()=>[22,'擊敗苔背古獸'],hornhome:()=>[16,'帶回霧角'],hornsteal:()=>[30,'偷走霧角'],fogbreak:()=>[45,'打破祭壇'],over:()=>[6,'致勝一刻']};
 const BUILT=new Set(['tower','over']),row=o=>o.multi>=ROW?Math.min(5,o.multi):0;
 /** Class of a clip by what its hero did in it. */

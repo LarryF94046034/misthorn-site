@@ -10,7 +10,7 @@ export function aidInit(d){D=d;if(!d.cfg.aid)return;
     g.onclick=e=>{const b=e.target.closest('[data-aid]');if(!b)return;D.sfx('ui');if(b.dataset.aid==='shot')return shoot();$('aidn').classList.remove('on');D.open()}}
   d.listen('shot',m=>{S.img=typeof m.img==='string'&&/^data:image\/(webp|jpeg);base64,/.test(m.img)?m.img:'';note(S.img?'已截圖，按白色鈕就能附上並回報':'截圖沒有成功，請再試一次');if(D.shown())aidSheet($('sb'))});
   d.listen('reported',m=>{S.busy=false;S.err='';if(m.ok){S={kind:0,text:'',log:false,img:'',busy:false,err:''};if(D.shown())D.close();note(String(m.note||'已送出'))}else{S.err=String(m.note||'沒有送出，請再試一次');if(D.shown())aidSheet($('sb'));else note(S.err)}})}
-function note(t){const n=$('aidn');n.textContent=t;n.classList.add('on');clearTimeout(timer);timer=setTimeout(()=>n.classList.remove('on'),2600)}
+export function note(t){const n=$('aidn');n.textContent=t;n.classList.add('on');clearTimeout(timer);timer=setTimeout(()=>n.classList.remove('on'),2600)}
 /** The phone's own shell sees everything on the screen. Without one, only what is drawn in canvases can be kept: the scene, the bars over the heads and the map. */
 function shoot(){try{if(window.MistHost?.shoot?.())return}catch{}
   D.frame((gl,over)=>{const c=document.createElement('canvas');c.width=Math.min(WIDE,gl.clientWidth*2|0);c.height=Math.round(c.width*gl.clientHeight/gl.clientWidth);const x=c.getContext('2d');x.drawImage(gl,0,0,c.width,c.height);x.drawImage(over,0,0,c.width,c.height);

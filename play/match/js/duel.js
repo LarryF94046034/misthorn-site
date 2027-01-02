@@ -9,6 +9,7 @@ import { ITEMS, ROUTE, PLAN } from './items.js';
 import { HEROES, SPELLS, SLOT } from './data.js';
 import { RIDES, RIGS, ANY } from './rides.js';
 import { cleanLiveries } from './liveries.js';
+import { RECALLS } from './recalls.js';
 import { draft, deal } from './draft.js';
 import { modeOf, teamOf } from './modes.js';
 import { safeName } from './names.js';
@@ -17,11 +18,12 @@ import { MAX_PTS } from './grove.js';
 import { nap } from './nap.js';
 import { unweb } from './silk.js';
 import { vote } from './vote.js';
+import { Eyes, state } from './eyes.js';
 const cleanName=n=>safeName(String(n||'').replace(/[\p{C}<>&"'`]/gu,'').trim().slice(0,12));
 const own=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k),num=(v,m)=>Number.isFinite(v)?Math.max(-m,Math.min(m,v)):0,whole=(v,m)=>Math.round(num(v,m))+0; // +0 turns -0 into 0: it does not survive the trip, and an angle made from it would differ by a full turn
 /** Everything that arrives from the other device is untrusted: unknown heroes, items or numbers are replaced or dropped before the simulation sees them. */
 export function cleanCard(c){c=c&&typeof c==='object'?c:{};const hero=own(HEROES,c.hero)?c.hero:'fox',r=Array.isArray(c.route)?[...new Set(c.route.filter(k=>own(ITEMS,k)))].slice(0,PLAN):[];
-  return{hero,spell:own(SPELLS,c.spell)?c.spell:'dash',route:r.length?r:ROUTE[hero],skin:[0,1,2].includes(c.skin)?c.skin:0,acc:matchOutfit(c.acc),liv:cleanLiveries(c.liv),name:cleanName(c.name),auto:c.auto===true,nosup:c.nosup===true,dev:c.dev==='pc'?'pc':'phone',fl:Number.isInteger(c.fl)&&c.fl>0&&c.fl<8?c.fl:0,lic:Array.isArray(c.lic)?[ANY,...Object.keys(RIDES).filter(k=>!RIDES[k].only)].filter(k=>c.lic.includes(k)):[],rig:Array.isArray(c.rig)?Object.keys(RIGS).filter(k=>!RIGS[k].only&&c.rig.includes(k)):[]}}
+  return{hero,spell:own(SPELLS,c.spell)?c.spell:'dash',route:r.length?r:ROUTE[hero],skin:[0,1,2].includes(c.skin)?c.skin:0,acc:matchOutfit(c.acc),liv:cleanLiveries(c.liv),rc:RECALLS[c.rc-1]?c.rc:0,name:cleanName(c.name),auto:c.auto===true,nosup:c.nosup===true,dev:c.dev==='pc'?'pc':'phone',fl:Number.isInteger(c.fl)&&c.fl>0&&c.fl<8?c.fl:0,lic:Array.isArray(c.lic)?[ANY,...Object.keys(RIDES).filter(k=>!RIDES[k].only)].filter(k=>c.lic.includes(k)):[],rig:Array.isArray(c.rig)?Object.keys(RIGS).filter(k=>!RIGS[k].only&&c.rig.includes(k)):[]}}
 /** Who somebody is to the people who get matched: `fl` of the card (1 never gives up, 2 hides the device, 4 wants to meet phones only; lobby_api.gd), and 8 for a computer. The match itself does not depend on it. */
 export const kindOf=c=>c.fl|(c.dev==='pc'?8:0);
 export const kinds=(a,old)=>Array.isArray(a)&&a.length===old.length&&a.every(k=>Number.isInteger(k)&&k>=0&&k<16)?a.slice():old;
@@ -83,6 +85,7 @@ export class Duel{
     // host only: what has arrived from each seat. on: connected. play: its input counts, otherwise a bot plays or it is still catching up. got: first missing input,
     // ready: first row that cannot be sent to it yet, acked: first row it has not confirmed, stuck: seconds everybody has been waiting for it
     this.peers=players.map((_,s)=>{const on=!out.includes(s);return{in:new Map(on?this.mine:[]),got:on?delay:0,ready:0,acked:0,stuck:0,on,play:on}});this.lost=new Set(out);
+    this.eyes=log?new Eyes(S,players):null;this.rolls=new Map;this.split=[]; // notes for the operator, see eyes.js. split: where another device came to something else
     this.sums=new Map;this.last=[0,0];this.heard=players.map(()=>null);this.quiet=this.nag=0;}
   /** Queues something the player did; it happens `delay` steps from now on all devices. */
   cmd(...c){if(this.live&&this.cmds.length<8)this.cmds.push(c)}
@@ -96,13 +99,15 @@ export class Duel{
     if(this.playing){if(p.recall){p.recall=false;c.push(['r'])}this.mine.set(this.made++,cleanFrame([p.x*127,p.z*127,p.atk,c]));if(!here)this.out=true}
     if(!this.host&&here)row[this.seat]=this.mine.get(t);this.run(row);this.flush()}
   /** Plays one row; the same on all devices, now or later from the log. */
-  run(row){const S=this.S,t=this.tick;row.forEach((f,s)=>{const u=this.players[s];if(!f){this.bot(s);return}const back=!u.human;if(back)Object.assign(u,{human:true,wish:null,in:{x:0,z:0,atk:false}});apply(S,u,f);if(back)this.onsit?.(s)});S.step();this.hist.set(t,row);this.hist.delete(t-HIST);this.log?.add(row);this.tick++;
-    if(this.tick%EVERY===0){const d=digest(S);this.last=[this.tick,d];this.sums.set(this.tick,d);this.sums.delete(this.tick-EVERY*20);this.heard.forEach((h,s)=>h&&h[0]===this.tick&&this.compare(s,...h))}
+  run(row){const S=this.S,t=this.tick;this.eyes?.see(row);row.forEach((f,s)=>{const u=this.players[s];if(!f){this.bot(s);return}const back=!u.human;if(back)Object.assign(u,{human:true,wish:null,in:{x:0,z:0,atk:false}});apply(S,u,f);if(back)this.onsit?.(s)});S.step();this.hist.set(t,row);this.hist.delete(t-HIST);this.log?.add(row);this.tick++;
+    if(this.tick%EVERY===0){const d=digest(S);this.last=[this.tick,d];this.sums.set(this.tick,d);this.sums.delete(this.tick-EVERY*20);if(this.eyes){this.rolls.set(this.tick,state(S));this.rolls.delete(this.tick-EVERY*20)}this.heard.forEach((h,s)=>h&&h[0]===this.tick&&this.compare(s,...h))}
     if(S.over){this.live=false;this.ended=true}}
   /** After the last step: others may still miss it, so it is repeated for a while. */
   tail(dt){if(this.ended&&(this.rest=(this.rest||0)+dt)<4)this.repeat(dt)}
-  /** Two devices that computed something different cannot go on together. The host parts with the odd one out; everybody else, or a host left alone by it, has to stop. */
-  compare(s,t,d){if(!t)return;const o=this.sums.get(t);if(o==null){this.heard[s]=[t,d];return}if(o===d)return;if(this.host&&(this.party||this.others()>1)){this.drop(s);this.ondrop?.(s)}else this.broken=true}
+  /** Two devices that computed something different cannot go on together. In a party the room finds out who is the odd one (onpart, see room.js). Otherwise the host parts with the other one; everybody else, or a host left alone by it, has to stop. */
+  compare(s,t,d){if(!t)return;const o=this.sums.get(t);if(o==null){this.heard[s]=[t,d];return}if(o===d){this.peers[s].same=t;return}this.part(s,t,o,d);if(this.onpart&&this.party&&this.playing&&(!this.host||this.peers[s].play)){this.onpart(s,t);return}if(this.host&&(this.party||this.others()>1)){this.drop(s);this.ondrop?.(s)}else this.broken=true}
+  /** Writes down that seat s has something else at step t. */
+  part(s,t,mine,theirs){if(!this.eyes||this.split.length>=9)return;const who=this.idOf?.(s)||'';if(this.split.some(p=>p.s===s&&p.who===who))return;this.split.push({s,who,t,mine,theirs,rows:this.rolls.get(t)||[]})}
   others(){return this.peers.reduce((n,p,s)=>n+(s!==this.seat&&p.on&&p.play),0)}
   /** Sends everything the other side has not confirmed yet, so a lost packet repairs itself with the next one. */
   flush(){if(!this.host){for(const k of this.mine.keys())if(k<Math.min(this.acked,this.tick))this.mine.delete(k);for(const k of this.rows.keys())if(k<this.tick)this.rows.delete(k);

@@ -38,13 +38,15 @@
     <div class="turn">左右拖曳旋轉角色</div>
   </section>
 
+  <section id="lab" class="scr"></section>
+
   <section id="hud" class="scr">
     <div id="veil"><i></i><i></i></div><div id="white" hidden></div>
     <div id="mini"><canvas id="mm"></canvas></div><div id="pennote">在畫面上畫出竹林的路線，再按一次技能取消</div><div id="mapnote">在地圖上點選落石的位置，點其他地方取消</div>
     <div id="mates"><div id="team"></div></div><button id="wheels" class="on" hidden aria-label="己方機器人積極使用載具" aria-pressed="true"><i></i><span>載具</span><b>開</b></button>
     <div id="score"><b class="t0" id="s0">0</b><div><span id="clock">0:00</span><i id="tw0"></i><i id="tw1"></i></div><b class="t1" id="s1">0</b></div>
     <div id="horns" hidden><span id="hs0" class="c0"></span><b id="hclock">8:00</b><span id="hs1" class="c1"></span><span id="hs2" class="c2"></span></div><div id="fogbar" hidden><i></i><span></span></div>
-    <div id="tools"><span class="aid" hidden></span><button id="kda" aria-label="所有玩家的戰績與出裝">0 / 0 / 0</button><button class="ico" id="mute" aria-label="聲音">♪</button><button class="ico" id="pause" aria-label="選單">☰</button></div>
+    <div id="tools"><span class="aid" hidden></span><button id="kda" aria-label="所有玩家的戰績與出裝">0 / 0 / 0</button><button class="ico" id="labk" hidden aria-label="調整數值">⚙</button><button class="ico" id="mute" aria-label="聲音">♪</button><button class="ico" id="pause" aria-label="選單">☰</button></div>
     <div id="vote" role="status"></div><div id="feed"></div><div id="says" role="log"></div><div id="tpan"></div><div id="talk" role="group" aria-label="快捷訊息"></div><div id="ann"></div><div id="hint"></div><div id="guide" role="status"><b></b><p></p><button id="guideskip">跳過教學</button></div><div id="net" role="status"></div>
     <div id="stick"><i></i></div>
     <div id="me"><button id="blow" hidden><span>吹響號角</span></button><button id="recall"><span>回城</span></button><div class="pf"><img id="mep" alt=""><b id="mel">1</b></div><div class="bars"><div class="rb" id="rb" hidden><i></i><span></span></div><div class="hp"><i id="hpl"></i><i id="hps"></i><span id="hpt"></span></div><div class="mp" id="mp" hidden><i></i><span></span></div><div class="xp"><i id="xpb"></i></div></div><button class="sk mini" id="k4"></button><button class="sk mini" id="k5"></button></div>
@@ -59,8 +61,8 @@
 
   <section id="vs" class="scr"><div id="vs0" class="vr a"></div><div class="vm"><h2 id="vsn">霧角戰域</h2><div class="bar"><i id="vsb"></i></div><p id="vst">正在集結英雄</p></div><div id="vs1" class="vr b"></div></section>
 
-  <section id="result" class="scr"><span class="aid" hidden></span><div class="rs"><h1 id="rt"></h1><p id="rp"></p><div id="rtab"></div><div class="row"><button class="sec" id="reel" hidden><b></b><span></span></button><button class="pri" id="again">再戰一場</button><button class="sec web" data-go="select">換英雄</button><button class="sec app" data-exit>返回城鎮</button></div></div></section>
-  <section id="replay" class="scr" role="region" aria-label="精彩重播"><div class="rpl"><img id="rpi" alt=""><div><em>精彩重播</em><b id="rpt"></b><span id="rpw"></span></div></div><button class="sec" id="rps">略過</button><div class="rpb"><i id="rpb"></i></div></section>
+  <section id="result" class="scr"><span class="aid" hidden></span><div class="rs"><h1 id="rt"></h1><p id="rp"></p><div id="rtab"></div><div class="row"><button class="sec" id="reel" hidden><b></b><span></span></button><button class="sec" id="film" hidden><b></b><span></span></button><button class="pri" id="again">再戰一場</button><button class="sec" id="relab" hidden>調整設定</button><button class="sec web" data-go="select">換英雄</button><button class="sec app" data-exit>返回城鎮</button></div></div></section>
+  <section id="replay" class="scr" role="region" aria-label="精彩重播"><div class="rpl"><img id="rpi" alt=""><div><em id="rpe">精彩重播</em><b id="rpt"></b><span id="rpw"></span></div></div><button class="sec" id="rps">略過</button><div class="rpb"><i id="rpb"></i></div></section>
 
   <div id="board" class="sheet" role="dialog" aria-label="所有玩家的戰績與出裝"><div class="bd"><div id="bdt"></div><p>點一下畫面關閉</p></div></div>
   <div id="aidn" role="status"></div>

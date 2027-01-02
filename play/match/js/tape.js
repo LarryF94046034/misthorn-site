@@ -6,17 +6,18 @@ import { Duel, Playback, digest, seatPlayers } from './duel.js';
 import { nap } from './nap.js';
 import { talk } from './talk.js';
 import { unweb } from './silk.js';
+import { outfit, tweak } from './lab.js';
 /** Everything a player can do to the match without a network in between. */
 const DO={cast:(S,u,s,x,z,line)=>S.cast(u,s,x,z,line),nap:(S,u)=>nap(S,u),dismount:(S,u)=>S.dismount(u),letgo:(S,u)=>S.letgo(u),board:(S,u)=>S.board(u),buy:(S,u,id)=>S.buy(u,id),license:(S,u,k)=>S.license(u,k),sell:(S,u,i)=>S.sell(u,i),
-  auto:(S,u,v)=>u.auto=v,horn:(S,u)=>S.sound(u),order:(S,u,id,to)=>S.order(u,id,to),rig:(S,u,k)=>S.rig(u,k),prio:(S,u,n)=>u.prio=n,wheels:(S,u,on)=>S.wheels(u,on),talk:(S,u,k,i,x,z)=>talk(S,u,k,i,x,z),reroll:(S,u)=>S.reroll(u),unweb:(S,u,n)=>unweb(S,u,n)};
+  auto:(S,u,v)=>u.auto=v,horn:(S,u)=>S.sound(u),order:(S,u,id,to)=>S.order(u,id,to),rig:(S,u,k)=>S.rig(u,k),prio:(S,u,n)=>u.prio=n,wheels:(S,u,on)=>S.wheels(u,on),talk:(S,u,k,i,x,z)=>talk(S,u,k,i,x,z),reroll:(S,u)=>S.reroll(u),unweb:(S,u,n)=>unweb(S,u,n),lab:(S,u,i,p)=>tweak(S,i,p)};
 /** The same without a tape. */
 export const perform=(S,name,...a)=>DO[name](S,S.player,...a);
 /** structuredClone() would ask for a newer browser than the match itself does. */
 const copy=v=>Array.isArray(v)?v.map(copy):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,copy(x)])):v;
 const CHECK=300; // steps between two check sums
-/** A fresh match. spec: {sim: options of Sim, me: what the only player has brought along, or for several players cards, slots, sides and seat}. Works on a copy: two matches must not share a list. Returns {S, players}. */
-export function assemble(map,walk,spec){const c=copy(spec),S=new Sim(map,walk,c.sim);if(!c.cards){Object.assign(S.player,c.me);return{S,players:null}}
-  const players=seatPlayers(S,c.slots,c.cards,c.sides);S.player=players[c.seat];players.forEach((u,s)=>{const{name,skin,acc,liv}=c.cards[s];if(s!==c.seat)Object.assign(u,{nick:name,skin});u.acc=acc||0;u.liv=liv});return{S,players}}
+/** A fresh match. spec: {sim: options of Sim, me: what the only player has brought along, lab: the settings of a custom match (lab.js), or for several players cards, slots, sides and seat}. Works on a copy: two matches must not share a list. Returns {S, players}. */
+export function assemble(map,walk,spec){const c=copy(spec),S=new Sim(map,walk,c.sim);if(!c.cards){Object.assign(S.player,c.me);if(c.lab)outfit(S,c.lab);return{S,players:null}}
+  const players=seatPlayers(S,c.slots,c.cards,c.sides);S.player=players[c.seat];players.forEach((u,s)=>{const{name,skin,acc,liv,rc}=c.cards[s];if(s!==c.seat)Object.assign(u,{nick:name,skin});u.acc=acc||0;u.liv=liv;u.rc=rc||0});return{S,players}}
 export class Tape{
   constructor(spec){this.spec=copy(spec);this.net=null;this.n=0;this.ops=[];this.sums=new Map;this.last=[]}
   /** Does it and writes it down. Returns what the simulation says. */

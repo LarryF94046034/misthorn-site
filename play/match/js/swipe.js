@@ -1,5 +1,5 @@
 // Lists move by swiping anywhere on them; there are no scroll bars. Touch is done by the browser (touch-action in ui.css), this adds the same for the mouse.
-const SLOP=7,LISTS='.grid,.tree,.det,.card,#roster,.skd';let s=null,run=0;
+const SLOP=7,LISTS='.grid,.tree,.det,.lbm,.card,#roster,.skd';let s=null,run=0;
 /** True while a list follows the mouse, so that the pages of the shop do not turn at the same time. */
 export const swiping=()=>!!s?.moved;
 /** at(e): place of the pointer on the page, which may be turned by 90 degrees. */

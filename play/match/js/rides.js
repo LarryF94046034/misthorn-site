@@ -104,6 +104,8 @@ function deliveries(S){const p=S.ridePlan[S.rideN];
 /** The vehicle at the own respawn point that can still be swapped, for a hero standing on the platform. */
 export function swap(S,u){if(u.dead||u.held)return null;const y=S.yards[u.team];return y&&hyp(u.x-y.pad[0],u.z-y.pad[1])<YARD.reach?S.rides.find(r=>r.own===u.team&&r.rolls>0)||null:null}
 export function reroll(S,u){const r=swap(S,u);if(!r||u.gold<YARD.cost)return false;u.gold-=YARD.cost;S.rides=S.rides.filter(x=>x!==r);const n=park(S,draw(S,3,r.k),r.x,r.z,{own:u.team,rolls:r.rolls-1});S.emit('reroll',{id:u.id,k:n.k,x:n.x,z:n.z,left:n.rolls});return true}
+/** Puts a hero into a vehicle at once, or with k null out of the one it is in, and nothing is left standing about. Whoever is down or carried off gets it as soon as possible. hp: another life than usual · wait: seconds until it comes. For the custom training match (lab.js). */
+export function seat(S,u,k,hp=0,wait=0){if(u.ride){const r=u.ride;u.ride=null;u.off=u.offWish=0;u.weave=null;S.emit('ridegone',{id:u.id,k:r.k,x:u.x,z:u.z})}u.spare=null;if(!k||walks(u))return;const keep={hp:hp||RIDES[k].hp,max:hp||undefined,n:RIDES[k].ammo||0,of:RIDES[k].only?u.id:null};if(wait||u.dead||u.held)u.spare={k,at:S.t+wait,keep};else board1(S,u,{k,keep})}
 const allowed=(r,u)=>(r.own==null||r.own===u.team)&&(r.of==null||r.of===u.id);
 /** The nearest vehicle this hero could take if only it had the licence. */
 export function offer(S,u){if(walks(u)||u.dead||u.held||u.off>0)return null;const cur=u.ride?RIDES[u.ride.k].tier:0;let b=null,bd=OFFER;for(const r of S.rides){const d=hyp(r.x-u.x,r.z-u.z);if(d<bd&&RIDES[r.k].tier>cur&&!holds(u,r.k)&&allowed(r,u)){b=r;bd=d}}return b}

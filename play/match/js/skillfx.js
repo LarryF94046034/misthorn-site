@@ -5,6 +5,8 @@ import { emit, decal, slash, pillar, flash, mover, crystalMat, FX, rr } from './
 import { time } from './fur.js';
 import { HEROES } from './data.js';
 import { initSkillFX2, meshOwned, projMesh2, projTrail2, END, HITC, swing, CAST, zone2, event2, warmMeshes } from './skillfx2.js';
+import { show } from './skillfx3.js';
+import { recallOf } from './recalls.js';
 export { warmMeshes };
 const H=(x,z)=>W.height(x,z),mb=(c,k=1)=>new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(k)}),G={};
 let mine=()=>0;
@@ -69,8 +71,11 @@ export function onEvent(e,V,ctx){const v=e.id!=null?V(e.id):null,a=v?.actor,u=v?
     else if(e.kind==='tower'||e.kind==='core'){const c='#'+TEAM[u.team].getHexString();for(let i=0;i<5;i++)setTimeout(()=>{emit({x:x+rr(-1,1),y:y+rr(1,5),z:z+rr(-1,1),n:12,t:6,s:1.2,s1:.2,v:5,up:4,life:.6,c:'#ffd080',c1:c,glow:2.4});puff(x+rr(-1,1),z+rr(-1,1),10,1.4,'#a8a094',4,1.6);ctx.shake(.4,x,z)},i*150);decal({k:'crack',x,z,r:5,c,dur:6});decal({k:'shock',x,z,r:9,c,dur:.9});flash(x,3,z,c,120,1,16)}
     else if(e.kind==='turret'){emit({x,y:y+.7,z,n:10,t:6,s:.7,s1:.1,v:3,up:3,life:.4,c:'#ffc060',c1:'#ff3a06',glow:2});puff(x,z,6,.5,'#8a827a')}
     else if(e.kind==='hero'){emit({x,y:y+.8,z,n:24,s:.34,s1:0,up:4,up0:1,v:1.4,life:1.4,c:HEROES[u.hero].color,glow:2.2,drag:.8,r:.6});decal({k:'shock',x,z,r:2.6,c:HEROES[u.hero].color,dur:.6})}break}
-  case'recall':if(v){v.rec?.free();v.rec=null;if(e.on)v.rec=decal({k:'spiral',x:pos.x,z:pos.z,r:1.7,c:'#8fe8ff',hold:true,follow:a})}break;
-  case'tele':case'spawn':if(v){v.rec?.free();v.rec=null;const p=u;pillar({x:p.x,z:p.z,r:1.3,h:6,c:'#8fe8ff',dur:1});decal({k:'shock',x:p.x,z:p.z,r:2.6,c:'#c8f4ff',dur:.5})}break;
+  // An effect the player chose (recalls.js) watches the hero itself: a hit or a stun ends the four seconds without an event.
+  case'recall':if(v){v.rec?.free();v.rec=null;const id=recallOf(u.rc);if(e.on&&id)show('rc_'+id,{x:pos.x,z:pos.z,nx:Math.sin(u.dir||0),nz:Math.cos(u.dir||0),r:1,d:u.recall,cut:true,P:{get done(){return!(u.recall>0)}}},v,ctx,V);else if(e.on)v.rec=decal({k:'spiral',x:pos.x,z:pos.z,r:1.7,c:'#8fe8ff',hold:true,follow:a})}break;
+  case'tele':case'spawn':if(v){v.rec?.free();v.rec=null;const p=u,id=e.t==='tele'&&recallOf(u.rc); // the body is still where it left; the rules have it at the spring already
+   if(id){for(const q of a?.root.visible?[pos,u]:[u])show('ra_'+id,{x:q.x,z:q.z,nx:0,nz:1,r:1,d:1},null,ctx,V);break}
+   pillar({x:p.x,z:p.z,r:1.3,h:6,c:'#8fe8ff',dur:1});decal({k:'shock',x:p.x,z:p.z,r:2.6,c:'#c8f4ff',dur:.5})}break;
   case'boss':case'bossup':{const b=ctx.sim.boss.u,o=ctx.sim.orb,x=b?.x??-o.x,z=b?.z??-o.z; // the guardian always sleeps opposite the spring
    pillar({x,z,r:4,h:12,c:'#d8e060',dur:1.8});decal({k:'shock',x,z,r:9,c:'#e8f080',dur:1});ctx.shake(.4,x,z);break}
   default:event2(e,v,ctx,V)}}

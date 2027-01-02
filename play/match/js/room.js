@@ -5,6 +5,7 @@
 // host carrying the notes, so that nobody has to look for anybody when it is needed.
 import { Duel, cleanCard, cleanLook, delayFor, delayForAll, kindOf, kinds, mixOf } from './duel.js';
 import { modeOf, placesOf } from './modes.js';
+import { differ, cleanState, details } from './eyes.js';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms)),PIECE=16000,LATE=1500; // PIECE: bytes per message. LATE: ms in which everybody has noticed that the host is gone
 const ids=a=>Array.isArray(a)?a.slice(0,64).map(x=>typeof x==='string'?x.slice(0,40):''):[];
 const pour=async(bytes,S)=>new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new S('deflate-raw'))).arrayBuffer());
@@ -15,7 +16,7 @@ export class Room{
    *  look: how this player dresses the hero that the match has dealt out, {skin, acc}. The lobby cannot know it, so the devices tell each other in meet(), which writes it into the cards.
    *  say(text), loading(text), over(reason): what the player sees. gone: seconds of silence before a bot takes over. */
   constructor(o){Object.assign(this,{ids:[],ban:[],party:false,mode:'rift',gone:8,hub:0,heir:-1,link:null,look:null},o);this.N=this.cards.length;this.names=this.cards.map(c=>c.name);this.who=this.cards.map(kindOf);
-    this.links=new Map;this.spare=new Map;this.lost=new Set;this.coming=new Map;this.reports=new Map;this.net=null;this.turning=this.closed=false;this.offered='';if(this.link)this.links.set(this.hub,this.link);
+    this.links=new Map;this.spare=new Map;this.lost=new Set;this.coming=new Map;this.reports=new Map;this.net=null;this.odd=new Map;this.fouls=new Set;this.parted=this.turning=this.closed=false;this.offered='';if(this.link)this.links.set(this.hub,this.link);
     else for(const s of this.seat?[0]:this.cards.keys()){if(s===this.seat)continue;const l=this.dial({call:this.seat>0,room:this.seat?950:Math.min(950,3400/(this.N-1)|0),signal:n=>this.signal(s,n)});l.ready.catch(()=>{});this.links.set(s,l)}}
   get host(){return this.seat===this.hub}
   /** Everybody else has left, and said so: this player may go as well. If they only fell silent, it can just as well be this device that has lost the connection. */
@@ -37,13 +38,15 @@ export class Room{
   /** The match begins. */
   begin(S,players,{d,out}){const net=this.start(S,players,d,{out});for(const s of this.lost)if(!out.includes(s))net.drop(s);for(const [s,l]of this.links)this.wire(s,l);this.settle();return net}
   start(S,players,d,o){const net=this.net=new Duel(S,players,this.seat,d,(b,s)=>this.links.get(s)?.fast(b),{party:this.party,hub:this.hub,...o});
-    net.onbot=(s,early)=>{if(this.party&&!early&&!this.quiet)this.shut(this.ids[s]);if(!early&&!this.quiet)this.say(this.party?this.names[s]+'離開了，由機器人接手':'對手離開了，由機器人接手');this.settle()};
-    net.onsit=s=>{this.names[s]=players[s].nick;if(s!==this.seat&&!this.quiet)this.say(this.names[s]+'補位進入戰場');const c=this.coming.get(s);if(c){this.ids[s]=c.id;this.coming.delete(s)}this.settle()};
-    net.ondrop=s=>this.lose(s);return net}
+    net.onbot=(s,early)=>{if(this.party&&!early&&!this.quiet)this.shut(this.ids[s]);if(!early&&!this.quiet&&!this.fouls.has(s))this.say(this.party?this.names[s]+'離開了，由機器人接手':'對手離開了，由機器人接手');this.settle()};
+    net.onsit=s=>{this.names[s]=players[s].nick;this.fouls.delete(s);this.odd.delete(s);if(s!==this.seat&&!this.quiet)this.say(this.names[s]+'補位進入戰場');const c=this.coming.get(s);if(c){this.ids[s]=c.id;this.coming.delete(s)}this.settle()};
+    net.ondrop=s=>this.lose(s);net.onpart=(s,t)=>this.suspect(s,t);net.idOf=s=>this.ids[s]||'';return net}
   shut(id){if(id&&!this.ban.includes(id))this.ban.push(id)}
   wire(s,l){l.onfast=b=>this.net?.receive(b,s);l.on('bye',()=>this.lose(s,true));l.onlost=()=>this.lose(s);if(!this.party)return;
     l.on('relay',m=>{if(this.host){if((s===this.heir||m.to===this.heir)&&JSON.stringify(m).length<4000)this.links.get(m.to)?.send({k:'relay',from:s,note:m.note})}else if(s===this.hub)this.relayed(m.from|0,m.note)});
-    l.on('team',m=>{if(s!==this.hub||this.host)return;this.ids=ids(m.ids);this.ban=ids(m.ban);this.who=kinds(m.who,this.who);if(Number.isInteger(m.heir)&&m.heir!==this.heir)this.follow(m.heir)});
+    l.on('state',m=>this.heard(s,m));l.on('odd',m=>{if(s===this.hub&&!this.host){this.saw(s,m);this.doubt()}});
+    l.on('foul',m=>{if(s===this.hub&&!this.host&&Number.isInteger(m.s)&&m.s!==this.seat&&m.s>=0&&m.s<this.N){this.saw(m.s,m);this.foul(m.s,m.hp===true)}});
+    l.on('team',m=>{if(s!==this.hub||this.host||this.turning)return;this.parted=false;this.ids=ids(m.ids);this.ban=ids(m.ban);this.who=kinds(m.who,this.who);if(Number.isInteger(m.heir)&&m.heir!==this.heir)this.follow(m.heir)});
     l.on('delay',m=>s===this.hub&&this.net.slower(Math.min(10,m.d|0)));l.on('alive',()=>s===this.hub&&this.end('cut'))}
   // ---------------- the heir
   /** After every change: names the next host, tells everybody, and offers the free places. */
@@ -61,23 +64,39 @@ export class Room{
     const agree=async()=>{for(let t=0;t<LATE&&!this.turning&&!this.closed;t+=100)await sleep(100);return this.closed||this.turning||this.host||this.net.quiet>1.5};
     l.on('lost?',async()=>{if(!await agree())l.send({k:'alive'});else if(!this.host)l.data(this.net.report())});l.on('alive',()=>{if(this.turning)this.end('cut')});
     l.ondata=async b=>{if(b[0]!==3||b.length>60000)return;this.reports.set(s,b);if(!await agree()){this.reports.delete(s);l.send({k:'alive'})}}}
+  // ---------------- somebody has computed something else
+  /** Seat s no longer has the same match: changed numbers, or a fault of the game. The host hears everybody and can tell who is the odd one. A guest only knows that it differs from the host, and turns to the others. */
+  suspect(s,t){const net=this.net;if(this.closed||this.turning||!net.live||this.quiet||this.odd.has(s))return;const o={t,kinds:null,done:false};this.odd.set(s,o);this.links.get(s)?.send({k:'state',t,sum:net.sums.get(t)||0,rows:net.rolls.get(t)||[]});
+    if(this.host)this.judge(s,o);else this.doubt()}
+  /** What the other side has at that step. It may have noticed first. */
+  heard(s,m){const net=this.net,mine=net?.rolls?.get(m.t),rows=cleanState(m.rows);if(!mine||!rows||!net.live||!this.links.has(s)||!this.host&&s!==this.hub)return;const d=differ(mine,rows);if(!d.length)return;net.part(s,m.t,net.sums.get(m.t),m.sum>>>0);if(this.host&&net.peers[s].play)this.suspect(s,m.t);const o=this.odd.get(s);if(o)o.kinds||=d;const p=net.split.find(p=>p.s===s);if(p&&!p.diff&&p.t===m.t)p.diff=details(net.S,mine,rows)}
+  /** What this device had at the step in question goes into its own notes, so that the operator need not believe the host alone. */
+  saw(s,m){const mine=this.net?.sums.get(m.t);if(mine!=null&&Number.isInteger(m.sum))this.net.part(s,m.t,mine,m.sum>>>0)}
+  async doubt(){if(this.closed||this.parted||this.turning)return;this.parted=true;const hub=this.hub;for(let i=0;i<12&&!this.odd.get(hub)?.kinds;i++){await sleep(50);if(this.closed||this.turning||this.hub!==hub)return} // its answer says in what the two differ
+    this.parted=true;if(!this.net.players.some((u,s)=>u.human&&s!==this.seat&&s!==hub)){this.end('sync');return}this.turn(false)}
+  async judge(s,o){const net=this.net,known=()=>net.peers.every((p,k)=>k===this.seat||k===s||!p.on||!p.play||this.odd.has(k)||p.same>=o.t);for(let i=0;i<24&&!(o.kinds&&known());i++){await sleep(50);if(this.closed||o.done)return}this.verdict(s)}
+  /** Whoever has most of the others against it goes, and if that is the host itself, the heir takes over. A name is only given when at least two devices agree and they are the majority. */
+  verdict(s){const o=this.odd.get(s),net=this.net;if(!o||o.done||this.closed)return;o.done=true;if(!net.live)return;const here=(p,k)=>k!==this.seat&&p.on&&p.play,same=net.peers.filter((p,k)=>here(p,k)&&!this.odd.has(k)&&p.same>=o.t).length,odd=net.peers.filter((p,k)=>here(p,k)&&this.odd.has(k)).length;
+    if(odd>same+1){this.end('sync');return}this.links.get(s)?.send({k:'odd',t:o.t,sum:net.sums.get(o.t)});if(same&&same+1>odd)this.foul(s,!!o.kinds?.includes('hp'),o.t,net.split.find(p=>p.s===s&&p.t===o.t)?.theirs);this.lose(s)}
+  /** Everybody gets to know who was taken out of the match, and why. */
+  foul(s,hp,t,sum){if(this.fouls.has(s))return;this.fouls.add(s);if(this.host)for(const[k,l]of this.links)if(k!==s)l.send({k:'foul',s,hp,t,sum});(this.warn||this.say)(this.names[s]+(hp?'的血量或傷害數值異常，已移出對戰，由機器人接手':'的對戰數值異常，已移出對戰，由機器人接手'))}
   // ---------------- leaving
   part(l){l.onlost=null;l.send({k:'bye'});setTimeout(()=>l.close(),400)}
   /** Nobody has heard from this seat for too long. */
   silent(s){if(!this.turning)this.lose(s)}
   /** A connection is gone. bye: the other side has said so. For the host that is one player less; for a guest it is the way to everybody. */
-  lose(s,bye=false){const l=this.links.get(s);if(!l||this.closed)return;this.links.delete(s);this.part(l);this.lost.add(s);this.mute=!bye;const net=this.net;if(!net){if(this.seat)this.end('left');return}if(!net.live)return;
+  lose(s,bye=false){const l=this.links.get(s);if(!l||this.closed)return;if(this.host&&this.odd.has(s)&&!this.odd.get(s).done&&this.net?.live){this.verdict(s);return}this.links.delete(s);this.part(l);this.lost.add(s);this.mute=!bye;const net=this.net;if(!net){if(this.seat)this.end('left');return}if(!net.live)return;
     if(this.host){net.drop(s);if(this.coming.has(s))this.coming.delete(s);this.settle();return}
     if(!net.playing){this.end('fill');return}if(this.party){this.turn(bye);return}net.onbot=null;net.solo();this.say('對手離開了，由機器人接手')}
   /** The host is gone: the heir goes on in its place, the others report to it. */
-  async turn(bye){this.turning=true;const net=this.net,old=this.hub,others=net.players.map((u,s)=>u.human&&s!==this.seat&&s!==old?s:-1).filter(s=>s>=0);this.shut(this.ids[old]);
-    if(this.heir!==this.seat&&others.length){const h=this.heir,l=this.spare.get(h);if(!l?.open){this.end('cut');return}this.spare.delete(h);this.hub=h;this.heir=-1;net.follow(h);this.links.set(h,l);const b=net.report();this.wire(h,l);l.data(b);this.turning=false;return}
+  async turn(bye){this.turning=true;const net=this.net,old=this.hub,others=net.players.map((u,s)=>u.human&&s!==this.seat&&s!==old?s:-1).filter(s=>s>=0);this.shut(this.ids[old]);const rid=()=>{const l=this.links.get(old);if(l){this.links.delete(old);l.onlost=null;setTimeout(()=>this.part(l),1000)}}; // when the two only disagree, the old host is still there
+    if(this.heir!==this.seat&&others.length){const h=this.heir,l=this.spare.get(h);if(!l?.open){this.end('cut');return}this.spare.delete(h);rid();this.hub=h;this.heir=-1;net.follow(h);this.links.set(h,l);const b=net.report();this.wire(h,l);l.data(b);this.turning=false;return}
     for(const l of this.spare.values())l.send({k:'lost?'});for(let t=0;t<LATE+1500&&others.some(s=>!this.reports.has(s)&&this.spare.get(s)?.open);t+=50){await sleep(50);if(this.closed)return}
     const here=others.filter(s=>this.reports.has(s)&&this.spare.get(s)?.open);if(others.length&&!here.length&&!bye){this.end('cut');return} // nobody at all answers: it is this device that has lost the connection
-    net.lead(new Map(here.map(s=>[s,this.reports.get(s)])));this.hub=this.seat;this.heir=-1;this.reports.clear();for(const [s,l]of this.spare)if(here.includes(s)){this.links.set(s,l);this.wire(s,l)}else this.part(l);this.spare.clear();this.turning=false;this.told='';this.settle();this.say('你接手成為主機');
+    rid();net.lead(new Map(here.map(s=>[s,this.reports.get(s)])));this.hub=this.seat;this.heir=-1;this.reports.clear();for(const [s,l]of this.spare)if(here.includes(s)){this.links.set(s,l);this.wire(s,l)}else this.part(l);this.spare.clear();this.turning=false;this.told='';if(this.parted&&here.length)this.foul(old,!!this.odd.get(old)?.kinds?.includes('hp'));this.parted=false;this.settle();this.say('你接手成為主機');
     if(here.length){const l=await Promise.all([...this.links.values()].map(l=>l.measure().catch(()=>0))),d=delayForAll(l);if(this.closed)return;net.slower(d);for(const l of this.links.values())l.send({k:'delay',d})}}
   /** The match cannot go on for this device. */
-  end(reason){if(this.closed)return;this.leave();this.over(reason)}
+  end(reason){if(this.closed)return;if(reason==='cut'&&this.parted)reason='sync';this.leave();this.over(reason)}
   leave(){this.closed=true;for(const l of[...this.links.values(),...this.spare.values()])this.part(l);for(const c of this.coming.values())if(![...this.links.values()].includes(c.l))this.part(c.l);this.links.clear();this.spare.clear();this.coming.clear()}
   // ---------------- newcomers, on the host
   /** Somebody from the lobby wants one of the free places. id: account, checked by the lobby service. note: how to reach the device. */
